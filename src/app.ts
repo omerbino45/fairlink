@@ -27,9 +27,9 @@ export function createApp(root: HTMLElement, store: AppStore = createAppStore())
 
   shell.append(
     html(`
-      <footer class="border-t border-slate-200 bg-white">
-        <div class="gutter max-w-7xl mx-auto py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>FairLink • פרויקט גמר יזמות, יצירתיות וחדשנות (אב-טיפוס אינטראקטיבי)</span>
+      <footer class="border-t border-line">
+        <div class="gutter max-w-6xl mx-auto py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[13px] text-ink-muted">
+          <span><strong class="font-display font-semibold text-ink">FairLink</strong> · פרויקט גמר ביזמות, יצירתיות וחדשנות (אב-טיפוס)</span>
           <span>חיבור ישיר בין מפיקי ירידים לעסקים קטנים ודוכנים בישראל</span>
         </div>
       </footer>`),

@@ -1,7 +1,5 @@
 import { MAX_PHOTOS, PHOTO_MAX_SIDE, TINT_COLORS, type Tint } from '../data/constants';
 
-const SAMPLE_CAPTIONS = ['הדוכן ביריד', 'המוצרים מקרוב', 'התצוגה על השולחן', 'פרט מהעבודה', 'מבקרים בדוכן'] as const;
-
 interface SamplePhotoInput {
   tint: Tint;
   emoji: readonly [string, string];
@@ -19,7 +17,6 @@ export function samplePhotos({ tint, emoji, count }: SamplePhotoInput): string[]
     const big = emoji[i % 2];
     const small = emoji[(i + 1) % 2];
     const flip = i % 2;
-    const caption = SAMPLE_CAPTIONS[i] ?? '';
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">` +
       `<defs><linearGradient id="g" x1="${flip}" y1="0" x2="${1 - flip}" y2="1">` +
@@ -28,9 +25,7 @@ export function samplePhotos({ tint, emoji, count }: SamplePhotoInput): string[]
       `<rect x="120" y="390" width="560" height="26" rx="13" fill="#ffffff" opacity=".55"/>` +
       `<text x="${330 + i * 25}" y="330" font-size="${190 - i * 12}" text-anchor="middle">${big}</text>` +
       `<text x="${540 - i * 20}" y="${250 + i * 18}" font-size="110" text-anchor="middle">${small}</text>` +
-      `<rect x="250" y="490" width="300" height="56" rx="28" fill="#0f172a" opacity=".78"/>` +
-      `<text x="400" y="528" font-size="28" font-family="Heebo, Arial, sans-serif" font-weight="700" ` +
-      `fill="#ffffff" text-anchor="middle" direction="rtl">${caption}</text></svg>`;
+      `</svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
 }

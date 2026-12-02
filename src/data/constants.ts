@@ -25,20 +25,8 @@ export const MAX_PHOTOS = 5;
 /** Longest side, in pixels, that uploaded photos are scaled down to. */
 export const PHOTO_MAX_SIDE = 1200;
 
-export const TINTS = ['rose', 'amber', 'teal', 'mint', 'yellow', 'violet', 'sky', 'peach'] as const;
+export const TINTS = ['rose', 'amber', 'teal', 'mint', 'yellow', 'clay', 'sky', 'peach'] as const;
 export type Tint = (typeof TINTS)[number];
-
-/** Tailwind gradient classes for a card header. Written out in full so Tailwind keeps them. */
-export const TINT_CLASSES: Record<Tint, string> = {
-  rose: 'from-rose-50 to-pink-50',
-  amber: 'from-amber-50 to-orange-50',
-  teal: 'from-teal-50 to-emerald-50',
-  mint: 'from-emerald-50 to-teal-50',
-  yellow: 'from-yellow-50 to-amber-50',
-  violet: 'from-fuchsia-50 to-violet-50',
-  sky: 'from-sky-50 to-indigo-50',
-  peach: 'from-orange-50 to-rose-50',
-};
 
 /** Two gradient stops used to draw the example photos of each tint. */
 export const TINT_COLORS: Record<Tint, readonly [string, string]> = {
@@ -47,8 +35,8 @@ export const TINT_COLORS: Record<Tint, readonly [string, string]> = {
   teal: ['#CCFBF1', '#5EEAD4'],
   mint: ['#D1FAE5', '#6EE7B7'],
   yellow: ['#FEF9C3', '#FCD34D'],
-  violet: ['#F5D0FE', '#C4B5FD'],
-  sky: ['#E0F2FE', '#A5B4FC'],
+  clay: ['#F3E8DC', '#D6B49A'],
+  sky: ['#E0F2FE', '#93C5D9'],
   peach: ['#FFEDD5', '#FDA4AF'],
 };
 
@@ -62,7 +50,7 @@ export const CATEGORY_EMOJI: Record<Category, readonly [string, string]> = {
 export const CATEGORY_TINT: Record<Category, Tint> = {
   'תכשיטים': 'rose',
   'אוכל וקינוחים': 'amber',
-  'אמנות וקרמיקה': 'violet',
+  'אמנות וקרמיקה': 'clay',
   "אופנה וינטג'": 'teal',
 };
 

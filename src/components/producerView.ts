@@ -1,6 +1,7 @@
 import { CATEGORIES, POWER_NEEDS, PRICE_RANGES, REGIONS, isCategory, isPowerNeedId, isPriceRangeId, isRegion } from '../data/constants';
 import { asOptions, fillSelect, html, idOptions } from '../lib/dom';
 import { filterVendors } from '../lib/filters';
+import { icon } from '../lib/icons';
 import { clearFilters, findVendor, setFilter, toggleBooking, type AppStore } from '../state/appStore';
 import type { Filters } from '../types';
 import type { ShowToast } from './toast';
@@ -12,55 +13,55 @@ interface ProducerViewOptions {
 }
 
 const FILTER_FIELDS = [
-  { key: 'region', label: 'אזור גיאוגרפי', options: asOptions(REGIONS), parse: (v: string) => (isRegion(v) ? v : 'all') },
-  { key: 'category', label: 'קטגוריית דוכן', options: asOptions(CATEGORIES), parse: (v: string) => (isCategory(v) ? v : 'all') },
-  { key: 'price', label: 'טווח מחירי מוצרים', options: idOptions(PRICE_RANGES), parse: (v: string) => (isPriceRangeId(v) ? v : 'all') },
-  { key: 'power', label: 'צרכי חשמל', options: idOptions(POWER_NEEDS), parse: (v: string) => (isPowerNeedId(v) ? v : 'all') },
+  { key: 'region', label: 'אזור', options: asOptions(REGIONS), parse: (v: string) => (isRegion(v) ? v : 'all') },
+  { key: 'category', label: 'קטגוריה', options: asOptions(CATEGORIES), parse: (v: string) => (isCategory(v) ? v : 'all') },
+  { key: 'price', label: 'טווח מחירים', options: idOptions(PRICE_RANGES), parse: (v: string) => (isPriceRangeId(v) ? v : 'all') },
+  { key: 'power', label: 'חשמל', options: idOptions(POWER_NEEDS), parse: (v: string) => (isPowerNeedId(v) ? v : 'all') },
 ] as const;
 
 /** The fair producer's screen: summary, smart filters and the stall list. */
 export function mountProducerView(parent: HTMLElement, store: AppStore, { toast, onOpenGallery }: ProducerViewOptions): void {
   const el = html(`
-    <section class="gutter max-w-7xl mx-auto py-6 flex flex-col gap-6">
-      <div class="card p-5 sm:p-7 flex flex-col gap-5">
-        <div class="flex flex-col gap-2">
-          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">איתור דוכנים מאומתים ליריד שלך</h1>
-          <p class="text-slate-600 text-sm sm:text-base max-w-3xl leading-relaxed">סנן עסקים קטנים לפי אזור, קטגוריה, טווח מחירים וצרכי חשמל/שולחן. עיין בעד 5 תמונות מכל דוכן והזמן בלחיצה.</p>
+    <section class="gutter max-w-6xl mx-auto pt-10 sm:pt-14 pb-16 flex flex-col gap-8">
+      <div class="enter grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-end">
+        <div class="flex flex-col gap-4">
+          <span class="eyebrow">למפיקי ירידים</span>
+          <h1 class="text-[2rem] leading-[1.15] sm:text-5xl sm:leading-[1.1] font-bold">דוכנים מאומתים ליריד שלך, עם תמונות מהשטח</h1>
+          <p class="text-ink-soft text-base sm:text-lg max-w-2xl leading-relaxed">מסננים לפי אזור, קטגוריה, מחיר וחשמל, רואים עד 5 תמונות מכל דוכן ומזמינים בלחיצה אחת.</p>
         </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div class="rounded-2xl bg-amber-50/60 border border-amber-100 p-3 sm:p-4 text-center">
-            <div data-stat-available class="tabnums text-xl sm:text-2xl font-extrabold text-brand-teal">0</div>
-            <div class="text-[11px] sm:text-xs text-slate-500 font-medium">דוכנים זמינים</div>
+        <dl class="grid grid-cols-3 divide-x divide-x-reverse divide-line border-y border-line py-4">
+          <div class="flex flex-col gap-1 px-3 first:pr-0">
+            <dt class="order-2 text-[13px] text-ink-muted">דוכנים זמינים</dt>
+            <dd data-stat-available class="order-1 tabnums font-display text-3xl font-bold text-ink">0</dd>
           </div>
-          <div class="rounded-2xl bg-amber-50/60 border border-amber-100 p-3 sm:p-4 text-center">
-            <div class="text-xl sm:text-2xl font-extrabold text-brand-coral">עד 5</div>
-            <div class="text-[11px] sm:text-xs text-slate-500 font-medium">תמונות מכל דוכן</div>
+          <div class="flex flex-col gap-1 px-3">
+            <dt class="order-2 text-[13px] text-ink-muted">תמונות מכל דוכן</dt>
+            <dd class="order-1 font-display text-3xl font-bold text-ink">עד 5</dd>
           </div>
-          <div class="rounded-2xl bg-amber-50/60 border border-amber-100 p-3 sm:p-4 text-center">
-            <div class="text-xl sm:text-2xl font-extrabold text-brand-teal">75%~</div>
-            <div class="text-[11px] sm:text-xs text-slate-500 font-medium">חיסכון בזמן גיוס</div>
+          <div class="flex flex-col gap-1 px-3">
+            <dt class="order-2 text-[13px] text-ink-muted">חיסכון בזמן גיוס</dt>
+            <dd class="order-1 tabnums font-display text-3xl font-bold text-ink" dir="ltr">~75%</dd>
           </div>
-        </div>
+        </dl>
       </div>
 
-      <div class="card p-5 sm:p-6 flex flex-col gap-4">
+      <div class="card p-4 sm:p-5 flex flex-col gap-4">
         <div class="flex items-center justify-between gap-3">
-          <h2 class="flex items-center gap-2 font-extrabold text-slate-900">
-            <svg class="w-4 h-4 text-brand-teal" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8.5V19l-4 2v-8.5L3 4z"/></svg>
-            סינון דוכנים חכם
-          </h2>
-          <button type="button" data-clear class="text-xs font-bold text-brand-teal underline hover:text-brand-tealDark">נקה סינונים</button>
+          <h2 class="flex items-center gap-2 text-base font-semibold">${icon('filter', 'icon text-primary')}סינון דוכנים</h2>
+          <button type="button" data-clear class="link">ניקוי סינונים</button>
         </div>
-        <div data-filters class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
-        <p data-results class="text-xs text-slate-500"></p>
+        <div data-filters class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
       </div>
 
-      <div data-grid class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
-      <div data-empty class="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center flex flex-col items-center gap-3" hidden>
-        <div class="text-4xl" aria-hidden="true">🔍</div>
-        <p class="font-bold text-slate-800">לא נמצאו דוכנים שמתאימים לכל הסינונים</p>
-        <p class="text-sm text-slate-500">נסה להרחיב את האזור או את טווח המחירים.</p>
-        <button type="button" data-clear class="px-4 py-2 rounded-xl bg-brand-teal text-white text-sm font-bold hover:bg-brand-tealDark">נקה סינונים</button>
+      <div class="flex flex-col gap-4">
+        <p data-results class="text-sm text-ink-muted" aria-live="polite"></p>
+        <div data-grid class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+        <div data-empty class="card border-dashed p-10 text-center flex flex-col items-center gap-3" hidden>
+          <span class="w-12 h-12 rounded-full bg-paper text-ink-muted flex items-center justify-center">${icon('search', 'w-6 h-6')}</span>
+          <p class="font-display text-lg font-semibold">אין דוכנים שמתאימים לכל הסינונים</p>
+          <p class="text-ink-muted">אפשר להרחיב את האזור או את טווח המחירים.</p>
+          <button type="button" data-clear class="btn btn-primary mt-2">ניקוי סינונים</button>
+        </div>
       </div>
     </section>`);
   parent.append(el);
@@ -107,6 +108,7 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
     const list = filterVendors(vendors, filters);
     grid.innerHTML = list.map((v) => vendorCardHTML(v, bookedIds.has(v.id), activeEvent)).join('');
     empty.hidden = list.length > 0;
+    grid.hidden = list.length === 0;
     available.textContent = String(vendors.length);
     results.textContent = `מוצגים ${list.length} מתוך ${vendors.length} דוכנים`;
   };

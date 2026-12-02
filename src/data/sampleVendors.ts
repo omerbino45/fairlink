@@ -31,7 +31,7 @@ const SEEDS: readonly SampleSeed[] = [
   },
   {
     id: 6, photoCount: 4, name: 'גל – אמנות מקורית, הדפסים ומוצרי נייר', category: 'אמנות וקרמיקה', city: 'הרצליה', region: 'השרון',
-    rating: 4.8, reviews: 14, emoji: ['🎨', '🖼️'], tint: 'violet', price: 'low', power: 'no', table: "שולחן 1.5 מ' + מעמד גלויות והדפסים",
+    rating: 4.8, reviews: 14, emoji: ['🎨', '🖼️'], tint: 'clay', price: 'low', power: 'no', table: "שולחן 1.5 מ' + מעמד גלויות והדפסים",
     desc: 'הצגת סדרת איורים מקומיים, פוסטרים ממוסגרים ומחברות מאוירות ביריד סופ"ש בשרון.',
   },
   {
