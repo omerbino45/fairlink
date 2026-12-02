@@ -1,23 +1,26 @@
 import { html } from '../lib/dom';
+import { icon } from '../lib/icons';
 import { resetBookings, type AppStore } from '../state/appStore';
 import type { ShowToast } from './toast';
 
 /** Producer-only strip with the active fair and how many stalls were booked for it. */
 export function mountBanner(parent: HTMLElement, store: AppStore, toast: ShowToast): void {
   const el = html(`
-    <div class="bg-gradient-to-l from-brand-tealDark via-brand-teal to-teal-700 text-white border-b border-teal-800">
-      <div class="gutter max-w-7xl mx-auto py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2 text-sm min-w-0">
-          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-bold">🎪 יריד פעיל:</span>
-          <strong data-title class="font-extrabold"></strong>
-          <span data-meta class="text-teal-100 text-xs sm:text-sm"></span>
+    <div class="bg-ink text-paper">
+      <div class="gutter max-w-6xl mx-auto py-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm min-w-0">
+          <span class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-paper/70">
+            <span class="w-2 h-2 rounded-full bg-whatsapp" aria-hidden="true"></span>יריד פעיל
+          </span>
+          <strong data-title class="font-bold"></strong>
+          <span data-meta class="text-paper/70"></span>
         </div>
-        <div class="flex items-center gap-3 shrink-0">
-          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-sm font-bold">
-            <span>דוכנים שהוזמנו:</span>
-            <span data-count class="tabnums min-w-[1.5rem] h-6 px-1.5 rounded-full bg-brand-coral text-white text-xs font-extrabold inline-flex items-center justify-center">0</span>
-          </div>
-          <button type="button" data-reset class="text-xs underline text-teal-100 hover:text-white" hidden>אפס הזמנות</button>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="inline-flex items-center gap-2 text-sm font-semibold">
+            דוכנים שהוזמנו
+            <span data-count class="tabnums min-w-[1.75rem] h-7 px-2 rounded-lg bg-accent text-white text-sm font-bold inline-flex items-center justify-center">0</span>
+          </span>
+          <button type="button" data-reset class="icon-btn text-paper/70 hover:text-paper hover:bg-white/10" aria-label="איפוס כל ההזמנות" title="איפוס הזמנות" hidden>${icon('reset')}</button>
         </div>
       </div>
     </div>`);
@@ -37,8 +40,8 @@ export function mountBanner(parent: HTMLElement, store: AppStore, toast: ShowToa
     const { role, activeEvent, bookedIds } = store.get();
     el.hidden = role !== 'producer';
     title.textContent = activeEvent.title;
-    const wanted = activeEvent.categories.length ? ` • מבוקש: ${activeEvent.categories.join(', ')}` : '';
-    meta.textContent = `• ${activeEvent.region} • ${activeEvent.when}${wanted}`;
+    const wanted = activeEvent.categories.length ? ` · מבוקש: ${activeEvent.categories.join(', ')}` : '';
+    meta.textContent = `${activeEvent.region} · ${activeEvent.when}${wanted}`;
     count.textContent = String(bookedIds.size);
     reset.hidden = bookedIds.size === 0;
   };
