@@ -1,8 +1,9 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * One small token set for the whole app: a warm paper ground, near-black ink,
- * teal for navigation and confirmed states, and clay orange for the one main action.
+ * FairLink tokens: a warm market-day cream ground, warm near-black ink,
+ * fair-orange for the one main action, forest green for confirmed states and the
+ * active fair, and a sun yellow used only for small highlights.
  */
 export default {
   // relative: paths are resolved from this file, not from the folder the build runs in
@@ -10,22 +11,28 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Heebo', 'system-ui', 'sans-serif'],
-        display: ['Rubik', 'Heebo', 'system-ui', 'sans-serif'],
+        sans: ['Assistant', 'system-ui', 'sans-serif'],
+        display: ['"Suez One"', 'Assistant', 'Georgia', 'serif'],
       },
       colors: {
-        paper: '#F6F4EF',
-        ink: { DEFAULT: '#1A1D1C', soft: '#3F4441', muted: '#5F6562' },
-        line: { DEFAULT: '#E6E2D9', strong: '#D3CEC2' },
-        primary: { DEFAULT: '#0F766E', dark: '#0B5A54', light: '#E3F1EE' },
-        accent: { DEFAULT: '#C2410C', dark: '#9A3412', light: '#FCEBDD' },
-        ok: { DEFAULT: '#15803D', light: '#E5F4EA' },
+        paper: '#FBF6EE',
+        sand: '#F3EADB',
+        ink: { DEFAULT: '#1C1917', soft: '#44403C', muted: '#6B635B' },
+        line: { DEFAULT: '#EADFCF', strong: '#D6C7B0' },
+        accent: { DEFAULT: '#C2410C', dark: '#9A3412', bright: '#EA580C', light: '#FDEBDC' },
+        primary: { DEFAULT: '#1F4D3A', dark: '#163829', light: '#E3EFE8' },
+        ok: { DEFAULT: '#1F6B45', light: '#E3F2E9' },
+        sun: { DEFAULT: '#F2B33D', light: '#FDF1D6' },
         whatsapp: '#25D366',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(26,29,28,.04), 0 2px 8px rgba(26,29,28,.04)',
-        lift: '0 2px 4px rgba(26,29,28,.05), 0 12px 28px rgba(26,29,28,.09)',
-        pop: '0 24px 64px rgba(26,29,28,.22)',
+        card: '0 1px 2px rgba(28,25,23,.05), 0 4px 14px rgba(28,25,23,.05)',
+        lift: '0 2px 4px rgba(28,25,23,.06), 0 18px 36px rgba(28,25,23,.12)',
+        pop: '0 28px 70px rgba(28,25,23,.28)',
+        ticket: '0 18px 44px rgba(22,56,41,.28)',
+      },
+      borderRadius: {
+        '4xl': '2rem',
       },
     },
   },

@@ -1,0 +1,63 @@
+import type { DayKey } from '../data/constants';
+
+/** Fairs happen in Israel: every date is read and written in Israel time. */
+export const TZ = 'Asia/Jerusalem';
+
+const weekdayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: TZ });
+const dateFmt = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
+const shortDateFmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', timeZone: TZ });
+const timeFmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
+
+/** Friday, Saturday or a weekday, in Israel time. */
+export function dayKeyOf(iso: string): DayKey {
+  const day = weekdayFmt.format(new Date(iso));
+  if (day === 'Fri') return 'fri';
+  if (day === 'Sat') return 'sat';
+  return 'weekday';
+}
+
+/** "יום שישי, 12 בדצמבר" */
+export function formatDate(iso: string): string {
+  return dateFmt.format(new Date(iso));
+}
+
+/** "12.12" */
+export function formatShortDate(iso: string): string {
+  return shortDateFmt.format(new Date(iso)).replace('/', '.');
+}
+
+/** "10:00–16:00" (or just the start time) */
+export function formatHours(startIso: string, endIso: string | null): string {
+  const start = timeFmt.format(new Date(startIso));
+  return endIso ? `${start}–${timeFmt.format(new Date(endIso))}` : start;
+}
+
+/** Offset of Israel time from UTC on a given date, in minutes (120 in winter, 180 in summer). */
+function israelOffsetMinutes(utcGuess: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(utcGuess);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
+  return Math.round((asUtc - utcGuess.getTime()) / 60000);
+}
+
+/** "2026-12-18" + "10:00" in Israel time -> ISO timestamp in UTC. */
+export function israelToIso(date: string, time: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const naive = Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
+  const offset = israelOffsetMinutes(new Date(naive));
+  return new Date(naive - offset * 60000).toISOString();
+}
+
+/** True when the fair has not ended yet. */
+export function isUpcoming(startIso: string, endIso: string | null, now = new Date()): boolean {
+  return new Date(endIso ?? startIso).getTime() >= now.getTime() - 6 * 3600 * 1000;
+}
