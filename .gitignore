@@ -7,3 +7,4 @@ dist/
 !.env.example
 .ruv-swarm/
 .claude/settings.local.json
+.cloudflare/
