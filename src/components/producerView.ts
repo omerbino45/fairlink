@@ -1,6 +1,6 @@
-import { CATEGORIES, POWER_NEEDS, PRICE_RANGES, REGIONS, isCategory, isPowerNeedId, isPriceRangeId, isRegion } from '../data/constants';
+import { CATEGORIES, MAX_PHOTOS, REGIONS, isCategory, isRegion } from '../data/constants';
 import { inviteToFair } from '../lib/api';
-import { asOptions, esc, fillSelect, html, idOptions } from '../lib/dom';
+import { asOptions, esc, fillSelect, html } from '../lib/dom';
 import { filterBusinesses, hasActiveFilters } from '../lib/filters';
 import { icon } from '../lib/icons';
 import {
@@ -17,24 +17,18 @@ import {
   setProducerTab,
   type AppStore,
 } from '../state/appStore';
-import type { AppState, Filters } from '../types';
+import type { AppState, Fair, Filters } from '../types';
 import { businessCardHTML } from './businessCard';
 import { mountFairDashboard } from './fairDashboard';
 import type { ShowToast } from './toast';
-import { attempt, fairFactsHTML, markTabs, setBadge, tabsHTML, waitsOn } from './ui';
+import { attempt, buntingSVG, fairFactsHTML, markTabs, setBadge, tabsHTML, waitsOn } from './ui';
 
 interface ProducerViewOptions {
   toast: ShowToast;
   onOpenGallery: (businessId: number, photoIndex: number) => void;
-  onOpenFair: () => void;
+  /** Opens the fair form, empty or for editing a fair */
+  onOpenFair: (fair?: Fair) => void;
 }
-
-/** Dropdown filters; category is shown as pills above them. */
-const SELECT_FIELDS = [
-  { key: 'region', label: 'אזור', options: asOptions(REGIONS), parse: (v: string) => (isRegion(v) ? v : 'all') },
-  { key: 'price', label: 'טווח מחירים', options: idOptions(PRICE_RANGES), parse: (v: string) => (isPriceRangeId(v) ? v : 'all') },
-  { key: 'power', label: 'חשמל', options: idOptions(POWER_NEEDS), parse: (v: string) => (isPowerNeedId(v) ? v : 'all') },
-] as const;
 
 const TABS = [
   { id: 'catalog', label: 'קטלוג דוכנים', icon: 'search' },
@@ -47,6 +41,7 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
     <div>
       <section class="wrap pt-8 sm:pt-12 lg:pt-14 pb-14 lg:pb-20 grid gap-10 lg:gap-14 lg:grid-cols-12 lg:items-center">
         <div class="lg:col-span-6 flex flex-col gap-6">
+          <div class="enter -mb-2 max-w-md opacity-90">${buntingSVG(10)}</div>
           <span class="eyebrow enter">למפיקי ירידים ופופ-אפים</span>
           <h1 class="enter text-[2.5rem] leading-[1.08] sm:text-6xl sm:leading-[1.04] xl:text-7xl xl:leading-[1.02]">דוכנים ליריד הבא שלך, עם תמונות אמיתיות מהשטח</h1>
           <p class="enter-2 text-ink-soft text-lg sm:text-xl max-w-xl leading-relaxed">פותחים יריד, מזמינים דוכנים מהקטלוג, ומנהלים במקום אחד מי אושר ומי שילם.</p>
@@ -64,7 +59,7 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
               <dt class="text-sm text-ink-muted">ירידים קרובים</dt>
             </div>
             <div class="flex flex-col gap-1 border-s-2 border-line-strong ps-3">
-              <dd class="font-display text-3xl sm:text-4xl leading-none text-ink">עד 5</dd>
+              <dd class="font-display text-3xl sm:text-4xl leading-none text-ink">עד ${MAX_PHOTOS}</dd>
               <dt class="text-sm text-ink-muted">תמונות לכל דוכן</dt>
             </div>
           </dl>
@@ -81,7 +76,8 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
         </div>
       </section>
 
-      <section id="producer-panel" class="bg-white border-y border-line scroll-mt-24">
+      <section id="producer-panel" class="bg-white border-b border-line scroll-mt-24 awning-top">
+        <div class="awning-edge" aria-hidden="true"></div>
         <div class="wrap py-12 sm:py-16 flex flex-col gap-8">
           <div data-tabs>${tabsHTML('אזור המפיק', TABS)}</div>
 
@@ -150,17 +146,30 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
     if (btn) setFilter(store, 'category', isCategory(btn.dataset.cat ?? '') ? (btn.dataset.cat as Filters['category']) : 'all');
   });
 
-  /* ---------- Dropdowns ---------- */
-  const selects = new Map<keyof Filters, HTMLSelectElement>();
-  for (const field of SELECT_FIELDS) {
-    const id = `filter-${field.key}`;
-    const label = html<HTMLLabelElement>(`<label class="field-label" for="${id}">${field.label}<select id="${id}" class="field"></select></label>`);
-    const select = label.querySelector('select')!;
-    fillSelect(select, field.options, true);
-    select.addEventListener('change', () => setFilter(store, field.key, field.parse(select.value)));
-    selects.set(field.key, select);
-    q('[data-filters]').append(label);
-  }
+  /* ---------- Search, region, price and power ---------- */
+  const filtersBox = q('[data-filters]');
+  filtersBox.insertAdjacentHTML(
+    'beforeend',
+    `<label class="field-label" for="filter-query">חיפוש
+       <input id="filter-query" type="search" class="field" placeholder="שם, עיר או מוצר">
+     </label>
+     <label class="field-label" for="filter-region">אזור<select id="filter-region" class="field"></select></label>
+     <label class="field-label" for="filter-price">מוצר זול עד (₪)
+       <input id="filter-price" type="number" min="0" inputmode="numeric" class="field tabnums" placeholder="כל מחיר">
+     </label>
+     <label class="field-label" for="filter-power">חשמל
+       <select id="filter-power" class="field"><option value="all">הכל</option><option value="no">בלי חשמל</option><option value="yes">צריך חשמל</option></select>
+     </label>`,
+  );
+  const fQuery = q<HTMLInputElement>('#filter-query');
+  const fRegion = q<HTMLSelectElement>('#filter-region');
+  const fPrice = q<HTMLInputElement>('#filter-price');
+  const fPower = q<HTMLSelectElement>('#filter-power');
+  fillSelect(fRegion, asOptions(REGIONS), true);
+  fQuery.addEventListener('input', () => setFilter(store, 'query', fQuery.value));
+  fRegion.addEventListener('change', () => setFilter(store, 'region', isRegion(fRegion.value) ? fRegion.value : 'all'));
+  fPrice.addEventListener('input', () => setFilter(store, 'maxPrice', fPrice.value.trim() === '' ? null : Math.max(0, Number(fPrice.value))));
+  fPower.addEventListener('change', () => setFilter(store, 'power', fPower.value === 'yes' || fPower.value === 'no' ? fPower.value : 'all'));
   el.querySelectorAll('[data-clear]').forEach((btn) => btn.addEventListener('click', () => clearFilters(store)));
 
   target.addEventListener('change', (e) => {
@@ -247,7 +256,10 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
            }</label>`
       : `<button type="button" data-open-fair class="btn btn-quiet btn-sm">${icon('plus')}פתיחת יריד כדי להזמין</button>`;
 
-    for (const [key, select] of selects) select.value = s.filters[key];
+    if (document.activeElement !== fQuery) fQuery.value = s.filters.query;
+    fRegion.value = s.filters.region;
+    if (document.activeElement !== fPrice) fPrice.value = s.filters.maxPrice === null ? '' : String(s.filters.maxPrice);
+    fPower.value = s.filters.power;
     catsBox.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cat === s.filters.category)));
     const own = myBusiness(s);
     const list = filterBusinesses(s.businesses, s.filters);

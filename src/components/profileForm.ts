@@ -1,18 +1,18 @@
-import { CATEGORIES, DAYS, MAX_PHOTOS, PRICE_RANGES, REGIONS, isCategory, isDayKey, isPriceRangeId, isRegion } from '../data/constants';
+import { CATEGORIES, DAYS, MAX_CATEGORIES, MAX_PHOTOS, REGIONS, isCategory, isDayKey } from '../data/constants';
 import { saveBusiness, type FormPhoto } from '../lib/api';
-import { asOptions, esc, fillSelect, html, idOptions } from '../lib/dom';
+import { esc, html } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { fitToPhotoLimit, resizeImage } from '../lib/photos';
 import { missingBusinessFields } from '../lib/validation';
 import { myBusiness, setVendorTab, type AppStore } from '../state/appStore';
 import type { Business, BusinessDraft } from '../types';
 import type { ShowToast } from './toast';
-import { busy } from './ui';
+import { busy, cityFieldHTML, readCity, readSize, sizeFieldsHTML, wireCityField, writeCity, writeSize } from './ui';
 
 const stepTitle = (n: number, text: string) =>
   `<p class="flex items-center gap-3 text-lg font-bold text-ink" aria-hidden="true"><span class="step-num">${n}</span>${text}</p>`;
 
-/** The stall owner's profile: one per user, created or edited here, with up to 5 photos uploaded to Storage. */
+/** The stall owner's profile: one per user, created or edited here, with up to MAX_PHOTOS photos uploaded to Storage. */
 export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: ShowToast): void {
   const el = html(`
     <form class="flex flex-col gap-8 max-w-3xl" novalidate>
@@ -28,19 +28,15 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
           <label class="field-label" for="v-name">שם העסק או הדוכן *
             <input id="v-name" type="text" class="field" placeholder="למשל: סטודיו תכשיטי גלי" autocomplete="organization">
           </label>
-          <label class="field-label" for="v-category">קטגוריה *
-            <select id="v-category" class="field"></select>
-          </label>
+          ${cityFieldHTML('v', true)}
           <div class="field-label">
-            <label for="v-region">אזור ויישוב *</label>
-            <div class="grid grid-cols-[1.4fr_1fr] gap-2">
-              <select id="v-region" class="field"></select>
-              <input id="v-city" type="text" class="field" aria-label="עיר" placeholder="עיר" autocomplete="address-level2">
+            <span>מחירי המוצרים (₪) *</span>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="v-pmin" type="number" min="0" step="1" inputmode="numeric" class="field tabnums" placeholder="מ-" aria-label="מחיר מינימום">
+              <input id="v-pmax" type="number" min="0" step="1" inputmode="numeric" class="field tabnums" placeholder="עד" aria-label="מחיר מקסימום">
             </div>
+            <span class="text-[13px] font-normal text-ink-muted">המוצר הזול והיקר בדוכן. מחיר אחיד? אותו מספר בשניהם</span>
           </div>
-          <label class="field-label" for="v-price">טווח מחירי מוצרים *
-            <select id="v-price" class="field"></select>
-          </label>
           <label class="field-label" for="v-phone">וואטסאפ
             <input id="v-phone" type="tel" inputmode="tel" dir="ltr" class="field text-right tabnums" placeholder="050-1234567" autocomplete="tel">
             <span class="text-[13px] font-normal text-ink-muted">מוצג רק למפיקים שאישרו אתכם</span>
@@ -48,6 +44,15 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
           <label class="field-label" for="v-insta">אינסטגרם
             <input id="v-insta" type="text" dir="ltr" class="field text-right" placeholder="@my.stall">
           </label>
+          <fieldset class="sm:col-span-2 flex flex-col gap-2">
+            <legend class="text-sm font-semibold text-ink-soft mb-2">קטגוריות * <span class="font-normal text-ink-muted">(עד ${MAX_CATEGORIES})</span></legend>
+            <div data-cats class="flex flex-wrap gap-2">
+              ${CATEGORIES.map((c) => `<label class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full border text-[15px] font-bold transition-colors border-line-strong bg-white text-ink-soft hover:border-ink-muted has-[:checked]:bg-primary-light has-[:checked]:border-primary has-[:checked]:text-primary-dark has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:disabled]:opacity-40 has-[:disabled]:cursor-not-allowed"><input type="checkbox" name="cats" value="${esc(c)}" class="accent-primary w-4 h-4">${esc(c)}</label>`).join('')}
+            </div>
+            <label class="field-label mt-1" for="v-cat-other"><span>משהו אחר? <span class="font-normal text-ink-muted">(לא חובה)</span></span>
+              <input id="v-cat-other" type="text" class="field" placeholder="למשל: סבונים טבעיים">
+            </label>
+          </fieldset>
           <label class="field-label sm:col-span-2" for="v-desc">תיאור הדוכן *
             <textarea id="v-desc" rows="3" class="field py-3 h-auto" placeholder="מה מוכרים ואיך נראית התצוגה?"></textarea>
           </label>
@@ -57,29 +62,31 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
       <fieldset class="flex flex-col gap-5 border-t border-line pt-8">
         <legend class="sr-only">הדוכן ביום היריד</legend>
         ${stepTitle(2, 'הדוכן ביום היריד')}
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5">
-          <label class="field-label" for="v-width">רוחב (מ') *
-            <input id="v-width" type="number" min="0.5" max="10" step="0.1" inputmode="decimal" class="field tabnums" value="2">
-          </label>
-          <label class="field-label" for="v-depth">עומק (מ') *
-            <input id="v-depth" type="number" min="0.5" max="10" step="0.1" inputmode="decimal" class="field tabnums" value="1">
-          </label>
-          <label class="field-label col-span-2" for="v-table">שולחן ותצוגה
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+          <div class="flex flex-col gap-1.5"><span class="text-sm font-semibold text-ink-soft">גודל הדוכן *</span>${sizeFieldsHTML('v-size')}</div>
+          <label class="field-label" for="v-table">שולחן ותצוגה
             <input id="v-table" type="text" class="field" placeholder="שולחן מתקפל + 2 סטנדים">
           </label>
         </div>
-        <div class="flex flex-wrap gap-x-6 gap-y-2">
-          <label class="flex items-center gap-3 min-h-[44px] text-[15px] font-bold text-ink cursor-pointer"><input id="v-power" type="checkbox" class="accent-primary w-5 h-5">צריך חיבור לחשמל</label>
-          <label class="flex items-center gap-3 min-h-[44px] text-[15px] font-bold text-ink cursor-pointer"><input id="v-fitting" type="checkbox" class="accent-primary w-5 h-5">יש תא מדידה</label>
+        <div class="flex flex-col gap-2">
+          <label class="flex items-center gap-3 min-h-[44px] text-[15px] font-bold text-ink cursor-pointer w-fit"><input id="v-power" type="checkbox" class="accent-primary w-5 h-5">צריך חיבור לחשמל</label>
+          <label data-power-note class="field-label" for="v-power-note" hidden><span>פירוט <span class="font-normal text-ink-muted">(לא חובה)</span></span>
+            <input id="v-power-note" type="text" class="field" placeholder="למשל: שקע אחד, מקרר קטן">
+          </label>
         </div>
+        <label class="field-label sm:max-w-sm" for="v-fitting"><span>תא מדידה <span class="font-normal text-ink-muted">(לא חובה)</span></span>
+          <select id="v-fitting" class="field"><option value="">לא רלוונטי</option><option value="yes">יש לי תא מדידה</option><option value="no">אין תא מדידה</option></select>
+          <span class="text-[13px] font-normal text-ink-muted">לדוכני אופנה וכדומה. אם לא רלוונטי, זה לא יוצג</span>
+        </label>
         <fieldset class="flex flex-col gap-2">
           <legend class="text-sm font-semibold text-ink-soft mb-2">ימים שנוח לי</legend>
           <div class="flex flex-wrap gap-2">
             ${DAYS.map(
-              (d) => `<label class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full border text-[15px] font-bold transition-colors border-line-strong bg-white text-ink-soft hover:border-ink-muted has-[:checked]:bg-primary-light has-[:checked]:border-primary has-[:checked]:text-primary-dark has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
+              (d) => `<label class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full border text-[15px] font-bold transition-colors border-line-strong bg-white text-ink-soft hover:border-ink-muted has-[:checked]:bg-primary-light has-[:checked]:border-primary has-[:checked]:text-primary-dark has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:disabled]:opacity-40 has-[:disabled]:cursor-not-allowed">
                 <input type="checkbox" name="days" value="${d.id}" class="accent-primary w-4 h-4">${d.label}</label>`,
             ).join('')}
           </div>
+          <label class="flex items-center gap-3 min-h-[44px] text-[15px] font-bold text-ink cursor-pointer w-fit"><input id="v-evenings" type="checkbox" class="accent-primary w-5 h-5">גם ירידי ערב</label>
         </fieldset>
       </fieldset>
 
@@ -89,9 +96,9 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
           ${stepTitle(3, 'תמונות הדוכן *')}
           <span data-photo-count dir="ltr" class="tabnums chip bg-paper text-ink-muted ring-1 ring-inset ring-line"></span>
         </div>
-        <div data-photo-slots class="grid grid-cols-3 sm:grid-cols-5 gap-3"></div>
+        <div data-photo-slots class="grid grid-cols-3 sm:grid-cols-4 gap-3"></div>
         <input id="v-photos" type="file" accept="image/*" multiple class="sr-only" aria-label="בחירת תמונות לדוכן">
-        <p class="text-sm text-ink-muted">אפשר לבחור כמה תמונות יחד. הראשונה היא תמונת השער.</p>
+        <p class="text-sm text-ink-muted">אפשר לבחור כמה תמונות יחד. הראשונה היא תמונת השער. התמונות מוקטנות אוטומטית לפני ההעלאה.</p>
       </fieldset>
 
       <p data-error class="text-[15px] font-bold text-red-800 bg-red-50 border border-red-200 rounded-2xl px-4 py-3" role="alert" hidden></p>
@@ -107,9 +114,16 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
   const slots = q<HTMLElement>('[data-photo-slots]');
   const error = q<HTMLElement>('[data-error]');
   const fileInput = q('#v-photos');
-  fillSelect(q<HTMLSelectElement>('#v-category'), asOptions(CATEGORIES));
-  fillSelect(q<HTMLSelectElement>('#v-region'), asOptions(REGIONS));
-  fillSelect(q<HTMLSelectElement>('#v-price'), idOptions(PRICE_RANGES));
+  wireCityField(el, 'v');
+  const catBoxes = [...el.querySelectorAll<HTMLInputElement>('input[name=cats]')];
+  /** Greys out the remaining categories once MAX_CATEGORIES are picked. */
+  const limitCats = () => {
+    const full = catBoxes.filter((c) => c.checked).length >= MAX_CATEGORIES;
+    catBoxes.forEach((c) => (c.disabled = full && !c.checked));
+  };
+  q<HTMLElement>('[data-cats]').addEventListener('change', limitCats);
+  const powerNote = q<HTMLElement>('[data-power-note]');
+  q('#v-power').addEventListener('change', () => (powerNote.hidden = !q('#v-power').checked));
 
   let photos: FormPhoto[] = [];
   /** The profile the form was last filled from, so a reload does not wipe what the user is typing. */
@@ -135,19 +149,23 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
 
   const fill = (b: Business | undefined, whatsapp: string) => {
     q('#v-name').value = b?.name ?? '';
-    q<HTMLSelectElement>('#v-category').value = b?.category ?? CATEGORIES[0];
-    q<HTMLSelectElement>('#v-region').value = b?.region ?? REGIONS[0];
-    q('#v-city').value = b?.city ?? '';
-    q<HTMLSelectElement>('#v-price').value = b?.priceRange ?? 'mid';
+    catBoxes.forEach((c) => (c.checked = !!b?.categories.includes(c.value as never)));
+    limitCats();
+    q('#v-cat-other').value = b?.categoryOther ?? '';
+    writeCity(el, 'v', b?.city ?? '', b?.region ?? REGIONS[0]);
+    q('#v-pmin').value = b ? String(b.priceMin) : '';
+    q('#v-pmax').value = b ? String(b.priceMax) : '';
     q('#v-phone').value = whatsapp ? `+${whatsapp}` : '';
     q('#v-insta').value = b?.instagram ? `@${b.instagram}` : '';
     q<HTMLTextAreaElement>('#v-desc').value = b?.description ?? '';
-    q('#v-width').value = String(b?.stallWidth ?? 2);
-    q('#v-depth').value = String(b?.stallDepth ?? 1);
+    writeSize(el, 'v-size', b?.widthCm ?? 200, b?.depthCm ?? 100);
     q('#v-table').value = b?.tableNotes ?? '';
     q('#v-power').checked = b?.needsPower ?? false;
-    q('#v-fitting').checked = b?.hasFittingRoom ?? false;
-    el.querySelectorAll<HTMLInputElement>('input[name=days]').forEach((i) => (i.checked = b ? b.availableDays.includes(i.value as never) : true));
+    q('#v-power-note').value = b?.powerNote ?? '';
+    powerNote.hidden = !q('#v-power').checked;
+    q<HTMLSelectElement>('#v-fitting').value = b?.hasFittingRoom == null ? '' : b.hasFittingRoom ? 'yes' : 'no';
+    el.querySelectorAll<HTMLInputElement>('input[name=days]').forEach((i) => (i.checked = b ? b.availableDays.includes(i.value as never) : ['fri', 'sat'].includes(i.value)));
+    q('#v-evenings').checked = b?.evenings ?? false;
     photos = (b?.photos ?? []).map((url) => ({ url }));
     q<HTMLElement>('[data-heading]').textContent = b ? 'הפרופיל של הדוכן' : 'פתיחת פרופיל דוכן';
     q<HTMLElement>('[data-sub]').textContent = b
@@ -191,23 +209,28 @@ export function mountProfileForm(parent: HTMLElement, store: AppStore, toast: Sh
   });
 
   const readDraft = (): BusinessDraft => {
-    const category = q<HTMLSelectElement>('#v-category').value;
-    const region = q<HTMLSelectElement>('#v-region').value;
-    const price = q<HTMLSelectElement>('#v-price').value;
+    const place = readCity(el, 'v');
+    const size = readSize(el, 'v-size');
+    const fitting = q<HTMLSelectElement>('#v-fitting').value;
+    const num = (sel: string) => (q(sel).value.trim() === '' ? NaN : Number(q(sel).value));
     return {
       name: q('#v-name').value,
-      category: isCategory(category) ? category : CATEGORIES[0],
-      region: isRegion(region) ? region : REGIONS[0],
-      city: q('#v-city').value,
+      categories: catBoxes.filter((c) => c.checked).map((c) => c.value).filter(isCategory),
+      categoryOther: q('#v-cat-other').value,
+      city: place.city,
+      region: place.region,
       description: q<HTMLTextAreaElement>('#v-desc').value,
-      priceRange: isPriceRangeId(price) ? price : 'mid',
+      priceMin: num('#v-pmin'),
+      priceMax: num('#v-pmax'),
       needsPower: q('#v-power').checked,
-      hasFittingRoom: q('#v-fitting').checked,
-      stallWidth: Number(q('#v-width').value),
-      stallDepth: Number(q('#v-depth').value),
+      powerNote: q('#v-power-note').value,
+      hasFittingRoom: fitting === '' ? null : fitting === 'yes',
+      widthCm: size.widthCm,
+      depthCm: size.depthCm,
       tableNotes: q('#v-table').value,
       instagram: q('#v-insta').value,
       availableDays: [...el.querySelectorAll<HTMLInputElement>('input[name=days]:checked')].map((i) => i.value).filter(isDayKey),
+      evenings: q('#v-evenings').checked,
       whatsapp: q('#v-phone').value,
       photoCount: photos.length,
     };

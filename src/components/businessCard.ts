@@ -1,9 +1,8 @@
-import { priceLabel } from '../data/constants';
 import { esc } from '../lib/dom';
 import { WHATSAPP_ICON, icon } from '../lib/icons';
 import { whatsappLink } from '../lib/whatsapp';
 import type { Business, Fair, Participation } from '../types';
-import { statusChip } from './ui';
+import { businessCategories, productPriceText, sizeText, statusChip } from './ui';
 
 export interface CardContext {
   /** The producer's fair invitations go to; undefined when they have none */
@@ -17,13 +16,15 @@ export interface CardContext {
 /** One stall in the producer's catalog. Clicks are handled by the list through data-* attributes. */
 export function businessCardHTML(b: Business, ctx: CardContext): string {
   const total = b.photos.length;
+  const cats = businessCategories(b);
+  const catChip = `<span class="absolute top-6 start-3 end-3 flex flex-wrap gap-1.5">${cats.map((c) => `<span class="chip bg-white/95 text-ink shadow-sm">${esc(c)}</span>`).join('')}</span>`;
   const cover = b.photos[0]
     ? `<button type="button" data-photo="${b.id}" data-idx="0" class="zoom relative block w-full aspect-[4/3] overflow-hidden bg-sand" aria-label="פתיחת הגלריה של ${esc(b.name)} (${total} תמונות)">
          <img src="${esc(b.photos[0])}" alt="" loading="lazy" class="w-full h-full object-cover">
-         <span class="absolute top-3 start-3 chip bg-white/95 text-ink shadow-sm">${esc(b.category)}</span>
+         ${catChip}
          <span class="tabnums absolute bottom-3 end-3 chip bg-ink/80 text-white backdrop-blur-sm">${icon('camera', 'w-4 h-4')}${total}</span>
        </button>`
-    : `<div class="relative aspect-[4/3] bg-sand flex items-center justify-center text-ink-muted">${icon('image', 'w-10 h-10')}<span class="absolute top-3 start-3 chip bg-white/95 text-ink shadow-sm">${esc(b.category)}</span></div>`;
+    : `<div class="relative aspect-[4/3] bg-sand flex items-center justify-center text-ink-muted">${icon('image', 'w-10 h-10')}${catChip}</div>`;
 
   const thumbs =
     total > 1
@@ -37,7 +38,7 @@ export function businessCardHTML(b: Business, ctx: CardContext): string {
       : '';
 
   const power = b.needsPower
-    ? `<span class="inline-flex items-center gap-1.5 text-accent-dark">${icon('bolt', 'w-4 h-4')}צריך חשמל</span>`
+    ? `<span class="inline-flex items-center gap-1.5 text-accent-dark">${icon('bolt', 'w-4 h-4')}צריך חשמל</span>${b.powerNote ? `<span class="block text-[13px] font-normal text-ink-muted">${esc(b.powerNote)}</span>` : ''}`
     : `<span class="inline-flex items-center gap-1.5 text-ink-soft">${icon('plug', 'w-4 h-4 text-ink-muted')}בלי חשמל</span>`;
 
   let action: string;
@@ -55,7 +56,8 @@ export function businessCardHTML(b: Business, ctx: CardContext): string {
     : '';
 
   return `
-    <article class="stall card overflow-hidden flex flex-col">
+    <article class="stall card overflow-hidden flex flex-col awning-top">
+      <div class="awning-edge awning-edge-sm" aria-hidden="true"></div>
       ${cover}
       <div class="p-5 flex flex-col gap-4 flex-1">
         ${thumbs}
@@ -67,7 +69,7 @@ export function businessCardHTML(b: Business, ctx: CardContext): string {
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-[15px] rounded-2xl bg-paper p-3.5">
           <div class="flex flex-col gap-0.5">
             <dt class="text-[13px] text-ink-muted">גודל דוכן</dt>
-            <dd class="font-bold text-ink"><span class="tabnums" dir="ltr">${b.stallWidth}×${b.stallDepth}</span> מ'</dd>
+            <dd class="font-bold text-ink">${sizeText(b.widthCm, b.depthCm)}</dd>
           </div>
           <div class="flex flex-col gap-0.5">
             <dt class="text-[13px] text-ink-muted">חשמל</dt>
@@ -75,12 +77,13 @@ export function businessCardHTML(b: Business, ctx: CardContext): string {
           </div>
           <div class="flex flex-col gap-0.5">
             <dt class="text-[13px] text-ink-muted">מחירי המוצרים</dt>
-            <dd class="font-bold text-ink tabnums">${priceLabel(b.priceRange)}</dd>
+            <dd class="font-bold text-ink tabnums">${productPriceText(b)}</dd>
           </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-[13px] text-ink-muted">תא מדידה</dt>
-            <dd class="font-bold text-ink">${b.hasFittingRoom ? 'יש' : 'אין'}</dd>
-          </div>
+          ${
+            b.hasFittingRoom === null
+              ? ''
+              : `<div class="flex flex-col gap-0.5"><dt class="text-[13px] text-ink-muted">תא מדידה</dt><dd class="font-bold text-ink">${b.hasFittingRoom ? 'יש' : 'אין'}</dd></div>`
+          }
           ${b.tableNotes ? `<div class="col-span-2 flex flex-col gap-0.5"><dt class="text-[13px] text-ink-muted">תצוגה</dt><dd class="font-semibold text-ink">${esc(b.tableNotes)}</dd></div>` : ''}
         </dl>
         <div class="mt-auto flex items-center gap-2 pt-1">${action}${wa}</div>

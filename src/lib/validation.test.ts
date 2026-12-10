@@ -7,18 +7,22 @@ import { normalizePhone, whatsappLink } from './whatsapp';
 
 const draft: BusinessDraft = {
   name: '  סטודיו גלי  ',
-  category: 'תכשיטים',
-  region: 'השרון',
-  city: '',
+  categories: ['תכשיטים'],
+  categoryOther: '',
+  region: 'תל אביב והמרכז',
+  city: 'רעננה',
   description: 'תכשיטי כסף',
-  priceRange: 'mid',
+  priceMin: 80,
+  priceMax: 400,
   needsPower: false,
-  hasFittingRoom: false,
-  stallWidth: 2,
-  stallDepth: 1,
+  powerNote: 'לא אמור להישמר',
+  hasFittingRoom: null,
+  widthCm: 200,
+  depthCm: 80,
   tableNotes: '',
   instagram: '@gali.studio',
   availableDays: ['fri', 'sat'],
+  evenings: false,
   whatsapp: '050-123 4567',
   photoCount: 2,
 };
@@ -28,12 +32,14 @@ const fairDraft: FairDraft = {
   region: 'השרון',
   city: 'רעננה',
   address: 'אחוזה 1',
-  date: '2026-12-18',
+  startDate: '2026-12-18',
+  endDate: '2026-12-18',
   startTime: '10:00',
   endTime: '16:00',
   categories: [],
   stallCount: 20,
   stallPrice: 0,
+  priceNote: '',
   description: '',
   contactPhone: '',
   paymentLink: '',
@@ -44,7 +50,13 @@ describe('missingBusinessFields', () => {
     expect(missingBusinessFields(draft)).toEqual([]);
   });
   it('lists empty required fields, size and photos', () => {
-    expect(missingBusinessFields({ ...draft, name: ' ', stallWidth: 0, photoCount: 0 })).toEqual(['שם העסק', 'גודל הדוכן', 'לפחות תמונה אחת']);
+    expect(missingBusinessFields({ ...draft, name: ' ', widthCm: 0, photoCount: 0 })).toEqual(['שם העסק', 'גודל הדוכן', 'לפחות תמונה אחת']);
+  });
+  it('needs a category from the list or a free one, and max ≥ min', () => {
+    expect(missingBusinessFields({ ...draft, categories: [] })).toEqual(['קטגוריה']);
+    expect(missingBusinessFields({ ...draft, categories: [], categoryOther: 'סבונים' })).toEqual([]);
+    expect(missingBusinessFields({ ...draft, priceMin: 500, priceMax: 100 })).toEqual(['מחיר מקסימום לא קטן מהמינימום']);
+    expect(missingBusinessFields({ ...draft, priceMin: NaN })).toEqual(['טווח מחירים']);
   });
 });
 
@@ -60,6 +72,16 @@ describe('mappers', () => {
     const cols = businessColumns(draft);
     expect(cols.name).toBe('סטודיו גלי');
     expect(cols.instagram).toBe('gali.studio');
+  });
+  it('takes the region from a known city and drops the power note when no power is needed', () => {
+    const cols = businessColumns(draft);
+    expect(cols.region).toBe('השרון');
+    expect(cols.power_note).toBe('');
+    expect(businessColumns({ ...draft, city: 'כפר קטן שלא קיים', region: 'הדרום' }).region).toBe('הדרום');
+  });
+  it('writes a multi-day fair to its last day', () => {
+    const cols = fairColumns({ ...fairDraft, endDate: '2026-12-19' });
+    expect(cols.ends_at).toBe('2026-12-19T14:00:00.000Z');
   });
   it('writes fair times in Israel time', () => {
     const cols = fairColumns(fairDraft);

@@ -2,7 +2,7 @@ import { CATEGORIES, DAYS, REGIONS, isCategory, isDayKey, isRegion } from '../da
 import { applyToFair, setParticipationStatus, setStallSpec, withdrawParticipation } from '../lib/api';
 import { isUpcoming } from '../lib/dates';
 import { asOptions, esc, fillSelect, html } from '../lib/dom';
-import { filterFairs, hasActiveFilters } from '../lib/filters';
+import { EMPTY_FAIR_FILTERS, filterFairs, hasActiveFilters } from '../lib/filters';
 import { WHATSAPP_ICON, icon } from '../lib/icons';
 import { whatsappLink } from '../lib/whatsapp';
 import {
@@ -15,11 +15,11 @@ import {
   setVendorTab,
   type AppStore,
 } from '../state/appStore';
-import type { AppState, Business, Fair, Participation, StallSpec } from '../types';
+import type { AppState, Business, Fair, FairFilters, Participation, StallSpec } from '../types';
 import { mountProfileForm } from './profileForm';
 import type { SpecModal } from './specModal';
 import type { ShowToast } from './toast';
-import { attempt, dayChip, emptyBox, fairFactsHTML, markTabs, paymentChip, setBadge, stallSpecText, statusChip, tabsHTML, waitsOn } from './ui';
+import { attempt, buntingSVG, dayChip, emptyBox, fairFactsHTML, markTabs, paymentChip, setBadge, stallSpecText, statusChip, tabsHTML, waitsOn } from './ui';
 
 interface VendorViewOptions {
   toast: ShowToast;
@@ -32,7 +32,7 @@ const TABS = [
   { id: 'profile', label: 'הפרופיל שלי', icon: 'stall' },
 ] as const;
 
-const defaultSpec = (b: Business): StallSpec => ({ width: b.stallWidth, depth: b.stallDepth, needsPower: b.needsPower });
+const defaultSpec = (b: Business): StallSpec => ({ widthCm: b.widthCm, depthCm: b.depthCm, needsPower: b.needsPower });
 
 function fairCardHTML(s: AppState, fair: Fair, business: Business | undefined): string {
   const c = countsFor(s, fair.id);
@@ -45,10 +45,11 @@ function fairCardHTML(s: AppState, fair: Fair, business: Business | undefined): 
   else if (spots === 0) action = '<span class="chip bg-sand text-ink-muted">כל המקומות תפוסים</span>';
   else action = `<button type="button" data-apply="${fair.id}" class="btn btn-accent flex-1">הגשת מועמדות</button>`;
   return `
-    <article class="stall card overflow-hidden flex flex-col">
+    <article class="stall card overflow-hidden flex flex-col awning-top">
+      <div class="awning-edge awning-edge-sm" aria-hidden="true"></div>
       <div class="relative aspect-[16/9] overflow-hidden bg-sand">
         ${fair.coverPhoto ? `<img src="${esc(fair.coverPhoto)}" alt="" loading="lazy" class="w-full h-full object-cover">` : ''}
-        <span class="absolute top-3 start-3">${dayChip(fair)}</span>
+        <span class="absolute top-6 start-3">${dayChip(fair)}</span>
         <span class="absolute bottom-3 end-3 chip bg-ink/80 text-white backdrop-blur-sm">${esc(fair.region)}</span>
       </div>
       <div class="p-5 flex flex-col gap-4 flex-1">
@@ -77,7 +78,7 @@ function myFairRowHTML(s: AppState, p: Participation, b: Business): string {
     actions = [
       priv?.paymentLink && p.payment === 'unpaid' ? `<a href="${esc(priv.paymentLink)}" target="_blank" rel="noopener" class="btn btn-accent btn-sm">לתשלום על הדוכן</a>` : '',
       priv?.contactPhone ? `<a href="${esc(whatsappLink(priv.contactPhone, `היי, כאן ${b.name} לגבי "${fair.title}"`))}" target="_blank" rel="noopener" class="btn btn-quiet btn-sm">${WHATSAPP_ICON}למפיק/ה</a>` : '',
-      `<button type="button" data-act="spec" data-id="${p.id}" class="btn btn-quiet btn-sm">${icon('ruler')}שינוי גודל הדוכן</button>`,
+      `<button type="button" data-act="spec" data-id="${p.id}" class="btn btn-quiet btn-sm">${icon('ruler')}שינוי גודל או הודעה</button>`,
       `<button type="button" data-act="cancel" data-id="${p.id}" class="link text-[14px]">ביטול השתתפות</button>`,
     ].join('');
   }
@@ -100,6 +101,7 @@ function myFairRowHTML(s: AppState, p: Participation, b: Business): string {
             : '<div class="flex flex-col gap-0.5 col-span-2 sm:col-span-1"><dt class="text-[13px] text-ink-muted">פרטי קשר ותשלום</dt><dd class="text-ink-soft">יופיעו אחרי האישור</dd></div>'
         }
       </dl>
+      ${p.note ? `<p class="text-[14px] text-ink-soft">${icon('chat', 'w-4 h-4 inline -mt-0.5 opacity-60')} ההודעה שלי: ${esc(p.note)}</p>` : ''}
       ${actions ? `<div class="flex flex-wrap items-center gap-2">${actions}</div>` : ''}
     </li>`;
 }
@@ -110,6 +112,7 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
     <div>
       <section class="wrap pt-8 sm:pt-12 lg:pt-14 pb-12 lg:pb-16 grid gap-10 lg:gap-14 lg:grid-cols-12 lg:items-center">
         <div class="lg:col-span-7 flex flex-col gap-6">
+          <div class="enter -mb-2 max-w-md opacity-90">${buntingSVG(10)}</div>
           <span class="eyebrow enter">לבעלי דוכנים ועסקים קטנים</span>
           <h1 class="enter text-[2.5rem] leading-[1.08] sm:text-6xl sm:leading-[1.04] xl:text-7xl xl:leading-[1.02]">כל הירידים במקום אחד, בלי לרדוף אחרי מפיקים</h1>
           <p class="enter-2 text-ink-soft text-lg sm:text-xl max-w-xl leading-relaxed">מסננים לפי אזור ויום, מגישים מועמדות בלחיצה, ורואים מה אושר, מה שולם ואיך מגיעים.</p>
@@ -125,7 +128,8 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
         </div>
       </section>
 
-      <section id="vendor-panel" class="bg-white border-y border-line scroll-mt-24">
+      <section id="vendor-panel" class="bg-white border-b border-line scroll-mt-24 awning-top">
+        <div class="awning-edge" aria-hidden="true"></div>
         <div class="wrap py-12 sm:py-16 flex flex-col gap-8">
           <div data-tabs>${tabsHTML('אזור בעל הדוכן', TABS)}</div>
 
@@ -137,7 +141,8 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
             <div class="flex flex-col gap-5">
               <div role="group" aria-label="סינון לפי יום" data-days class="flex flex-wrap gap-2"></div>
               <div class="flex flex-col sm:flex-row gap-3 rounded-3xl bg-paper ring-1 ring-inset ring-line p-3 sm:p-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                  <label class="field-label" for="ff-query">חיפוש<input id="ff-query" type="search" class="field" placeholder="שם יריד או עיר"></label>
                   <label class="field-label" for="ff-region">אזור<select id="ff-region" class="field"></select></label>
                   <label class="field-label" for="ff-cat">קטגוריה שלי<select id="ff-cat" class="field"></select></label>
                 </div>
@@ -165,6 +170,8 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
   const region = q<HTMLSelectElement>('#ff-region');
   const cat = q<HTMLSelectElement>('#ff-cat');
   const days = q('[data-days]');
+  const query = q<HTMLInputElement>('#ff-query');
+  query.addEventListener('input', () => setFairFilter(store, 'query', query.value));
   fillSelect(region, asOptions(REGIONS), true);
   fillSelect(cat, asOptions(CATEGORIES), true);
   days.innerHTML = [{ id: 'all', label: 'כל הימים' }, ...DAYS]
@@ -182,7 +189,7 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
   cat.addEventListener('change', () => setFairFilter(store, 'category', isCategory(cat.value) ? cat.value : 'all'));
   days.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-day]');
-    if (b) setFairFilter(store, 'day', isDayKey(b.dataset.day ?? '') ? (b.dataset.day as 'fri') : 'all');
+    if (b) setFairFilter(store, 'day', isDayKey(b.dataset.day ?? '') ? (b.dataset.day as FairFilters['day']) : 'all');
   });
   el.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => clearFairFilters(store)));
 
@@ -198,8 +205,9 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
       subtitle: fair.region,
       submitLabel: 'שליחת הבקשה',
       initial: defaultSpec(business),
-      onSubmit: async (spec) => {
-        await applyToFair(store, fair.id, business.id, spec);
+      note: '',
+      onSubmit: async (spec, note) => {
+        await applyToFair(store, fair.id, business.id, spec, note);
         toast(`הבקשה נשלחה למפיק/ת "${fair.title}". נעדכן כאן כשתאושר`);
       },
     });
@@ -230,12 +238,13 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
     const kind = act.dataset.act;
     if (kind === 'accept' || kind === 'spec') {
       specModal.open({
-        title: kind === 'accept' ? `השתתפות ב"${fair.title}"` : 'גודל הדוכן ביריד',
+        title: kind === 'accept' ? `השתתפות ב"${fair.title}"` : 'הדוכן שלי ביריד',
         subtitle: fair.title,
         submitLabel: kind === 'accept' ? 'אישור השתתפות' : 'שמירה',
         initial: p.stall ?? defaultSpec(business),
-        onSubmit: async (spec) => {
-          await setStallSpec(store, p.id, spec);
+        note: p.note,
+        onSubmit: async (spec, note) => {
+          await setStallSpec(store, p.id, spec, note);
           if (kind === 'accept') {
             await setParticipationStatus(store, p.id, 'approved');
             toast(`אישרת השתתפות ב"${fair.title}". פרטי הקשר והתשלום מחכים כאן`);
@@ -306,7 +315,8 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
     days.querySelectorAll<HTMLElement>('[data-day]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.day === s.fairFilters.day)));
     q('[data-clear]').hidden = !hasActiveFilters(s.fairFilters);
     const fairs = filterFairs(s.fairs, s.fairFilters);
-    const total = filterFairs(s.fairs, { region: 'all', category: 'all', day: 'all' }).length;
+    const total = filterFairs(s.fairs, EMPTY_FAIR_FILTERS).length;
+    if (document.activeElement !== query) query.value = s.fairFilters.query;
     grid.innerHTML = fairs.map((f) => fairCardHTML(s, f, business)).join('');
     grid.hidden = fairs.length === 0;
     empty.hidden = fairs.length > 0;

@@ -1,5 +1,5 @@
 import { setParticipationStatus, setPayment, updatePaymentLink, withdrawParticipation } from '../lib/api';
-import { formatDate, formatHours } from '../lib/dates';
+import { formatFairDates, formatHours } from '../lib/dates';
 import { esc } from '../lib/dom';
 import { WHATSAPP_ICON, icon } from '../lib/icons';
 import { isValidLink } from '../lib/validation';
@@ -7,11 +7,11 @@ import { whatsappLink } from '../lib/whatsapp';
 import { countsFor, findBusiness, myFairs, participationsOfFair, selectFair, selectedFair, type AppStore } from '../state/appStore';
 import type { AppState, Business, Fair, Participation } from '../types';
 import type { ShowToast } from './toast';
-import { attempt, emptyBox, fairFactsHTML, paymentChip, stallSpecText, statusChip, waitsOn } from './ui';
+import { attempt, businessCategories, emptyBox, fairFactsHTML, paymentChip, stallSpecText, statusChip, waitsOn } from './ui';
 
 interface DashboardOptions {
   toast: ShowToast;
-  onOpenFair: () => void;
+  onOpenFair: (fair?: Fair) => void;
   onOpenGallery: (businessId: number, photoIndex: number) => void;
 }
 
@@ -19,7 +19,7 @@ interface DashboardOptions {
 function groupMessage(fair: Fair, approved: readonly Business[], paymentLink: string): string {
   return [
     `שלום לכולם, ברוכים הבאים ל"${fair.title}"!`,
-    `${formatDate(fair.startsAt)}, ${formatHours(fair.startsAt, fair.endsAt)}`,
+    `${formatFairDates(fair.startsAt, fair.endsAt)}, ${formatHours(fair.startsAt, fair.endsAt)}`,
     [fair.address, fair.city].filter(Boolean).join(', '),
     '',
     'הדוכנים המאושרים:',
@@ -38,7 +38,7 @@ export function mountFairDashboard(root: HTMLElement, store: AppStore, { toast, 
   const row = (s: AppState, p: Participation) => {
     const b = findBusiness(s, p.businessId);
     if (!b) return '';
-    const spec = p.stall ?? { width: b.stallWidth, depth: b.stallDepth, needsPower: b.needsPower };
+    const spec = p.stall ?? { widthCm: b.widthCm, depthCm: b.depthCm, needsPower: b.needsPower };
     const phone = s.businessPrivate[b.id]?.whatsapp;
     let actions = '';
     if (waitsOn(p, 'producer')) {
@@ -58,7 +58,8 @@ export function mountFairDashboard(root: HTMLElement, store: AppStore, { toast, 
           </button>
           <div class="min-w-0 flex flex-col gap-1">
             <strong class="text-[16px] leading-snug truncate">${esc(b.name)}</strong>
-            <span class="text-[14px] text-ink-muted">${esc(b.category)} · דוכן ${stallSpecText(spec)}</span>
+            <span class="text-[14px] text-ink-muted">${esc(businessCategories(b).join(', '))} · דוכן ${stallSpecText(spec)}</span>
+            ${p.note ? `<span class="text-[14px] text-ink-soft bg-paper rounded-xl px-3 py-2 ring-1 ring-inset ring-line">${icon('chat', 'w-4 h-4 inline -mt-0.5 opacity-60')} ${esc(p.note)}</span>` : ''}
             <span class="flex flex-wrap gap-1.5">${statusChip(p, 'producer')}${paymentChip(p)}</span>
           </div>
         </div>
@@ -100,14 +101,21 @@ export function mountFairDashboard(root: HTMLElement, store: AppStore, { toast, 
 
         <div class="grid gap-6 lg:grid-cols-12 lg:items-start">
           <div class="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-24">
-            <div class="rounded-3xl bg-primary text-paper p-6 flex flex-col gap-4">
-              <h2 class="text-3xl text-paper leading-tight">${esc(fair.title)}</h2>
+            <div class="rounded-3xl bg-primary text-paper overflow-hidden flex flex-col">
+              <div class="awning-edge" aria-hidden="true"></div>
+              ${fair.coverPhoto ? `<img src="${esc(fair.coverPhoto)}" alt="" class="w-full aspect-[16/7] object-cover">` : ''}
+              <div class="p-6 flex flex-col gap-4">
+              <div class="flex items-start justify-between gap-3">
+                <h2 class="text-3xl text-paper leading-tight">${esc(fair.title)}</h2>
+                <button type="button" data-edit class="btn btn-sm bg-white/10 text-paper hover:bg-white/20 shrink-0">${icon('edit', 'w-4 h-4')}עריכה</button>
+              </div>
               ${fairFactsHTML(fair, 'text-[15px] text-paper/85')}
               <dl class="grid grid-cols-3 gap-2 border-t border-paper/20 pt-4 text-center">
                 <div><dd class="tabnums font-display text-3xl text-sun">${c.approved}${fair.stallCount ? `<span class="text-lg text-paper/60">/${fair.stallCount}</span>` : ''}</dd><dt class="text-[13px] text-paper/75">מאושרים</dt></div>
                 <div><dd class="tabnums font-display text-3xl text-sun">${list.filter((p) => waitsOn(p, 'producer')).length}</dd><dt class="text-[13px] text-paper/75">מחכים לך</dt></div>
                 <div><dd class="tabnums font-display text-3xl text-sun">${paid}/${approved.length}</dd><dt class="text-[13px] text-paper/75">שילמו</dt></div>
               </dl>
+              </div>
             </div>
 
             <form data-pay-form class="card p-5 flex flex-col gap-3" novalidate>
@@ -150,6 +158,10 @@ export function mountFairDashboard(root: HTMLElement, store: AppStore, { toast, 
   root.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-new]')) return onOpenFair();
+    if (t.closest('[data-edit]')) {
+      const f = selectedFair(store.get());
+      return f ? onOpenFair(f) : undefined;
+    }
     if (t.closest('[data-catalog]')) return store.set({ producerTab: 'catalog' });
     const fairBtn = t.closest<HTMLElement>('[data-fair]');
     if (fairBtn) return selectFair(store, Number(fairBtn.dataset.fair));

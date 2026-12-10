@@ -1,4 +1,5 @@
 -- Sample data: 16 stalls and 6 upcoming fairs. Re-running replaces the previous sample rows.
+-- Written for the original columns: run it before migration-002-flexible-fields.sql, then seed-002-samples.sql.
 -- Sample rows have no owner, so nobody can edit them from the app. Photos are the site's own files under /photos
 -- (licensed stand-ins, credits in public/photos/CREDITS.md); move them to Storage later.
 

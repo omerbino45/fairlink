@@ -1,14 +1,16 @@
 import { CLOSE_ICON, esc, html } from '../lib/dom';
 import type { StallSpec } from '../types';
-import { busy, modalShell } from './ui';
+import { busy, modalShell, readSize, sizeFieldsHTML, writeSize } from './ui';
 
 export interface SpecRequest {
   title: string;
   subtitle: string;
   submitLabel: string;
   initial: StallSpec;
+  /** Show a message-to-the-organizer field, prefilled with this text; undefined hides it */
+  note?: string;
   /** Saves the spec; throw to show the error in the dialog */
-  onSubmit: (spec: StallSpec) => Promise<void>;
+  onSubmit: (spec: StallSpec, note: string) => Promise<void>;
 }
 
 export interface SpecModal {
@@ -16,7 +18,7 @@ export interface SpecModal {
   close(): void;
 }
 
-/** Asks for the stall a business brings to one fair: width, depth and power. */
+/** Asks for the stall a business brings to one fair (size, power) and, when applying, a note to the organizer. */
 export function mountSpecModal(parent: HTMLElement): SpecModal {
   const el = html(`
     <div class="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:gutter sm:py-6" hidden>
@@ -29,16 +31,12 @@ export function mountSpecModal(parent: HTMLElement): SpecModal {
           <button type="button" data-close class="icon-btn -m-2 text-ink-muted hover:bg-paper hover:text-ink" aria-label="סגירה">${CLOSE_ICON}</button>
         </div>
         <p class="text-[15px] text-ink-soft">גודל הדוכן ליריד הזה. אפשר לשנות אותו בלי לשנות את הפרופיל.</p>
-        <div class="grid grid-cols-2 gap-4">
-          <label class="field-label" for="spec-w">רוחב (מטר)
-            <input id="spec-w" type="number" min="0.5" max="10" step="0.1" inputmode="decimal" class="field tabnums">
-          </label>
-          <label class="field-label" for="spec-d">עומק (מטר)
-            <input id="spec-d" type="number" min="0.5" max="10" step="0.1" inputmode="decimal" class="field tabnums">
-          </label>
-        </div>
+        ${sizeFieldsHTML('spec')}
         <label class="flex items-center gap-3 min-h-[44px] text-[15px] font-bold text-ink cursor-pointer">
           <input id="spec-power" type="checkbox" class="accent-primary w-5 h-5">צריך חיבור לחשמל ביריד הזה
+        </label>
+        <label data-note-wrap class="field-label" for="spec-note"><span>הודעה למפיק/ה <span class="font-normal text-ink-muted">(לא חובה)</span></span>
+          <textarea id="spec-note" rows="2" maxlength="500" class="field py-3 h-auto" placeholder="למשל: אפשר מקום ליד הכניסה? אגיע עם גזיבו משלי"></textarea>
         </label>
         <p data-error class="text-sm font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3" role="alert" hidden></p>
         <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:gap-3 border-t border-line pt-5">
@@ -51,8 +49,7 @@ export function mountSpecModal(parent: HTMLElement): SpecModal {
 
   const q = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel)!;
   const form = q<HTMLFormElement>('form');
-  const width = q<HTMLInputElement>('#spec-w');
-  const depth = q<HTMLInputElement>('#spec-d');
+  const note = q<HTMLTextAreaElement>('#spec-note');
   const power = q<HTMLInputElement>('#spec-power');
   const error = q('[data-error]');
   const submit = q<HTMLButtonElement>('[data-submit]');
@@ -64,12 +61,13 @@ export function mountSpecModal(parent: HTMLElement): SpecModal {
       q('[data-title]').textContent = req.title;
       q('[data-subtitle]').textContent = req.subtitle;
       submit.innerHTML = esc(req.submitLabel);
-      width.value = String(req.initial.width);
-      depth.value = String(req.initial.depth);
+      writeSize(el, 'spec', req.initial.widthCm, req.initial.depthCm);
       power.checked = req.initial.needsPower;
+      q('[data-note-wrap]').hidden = req.note === undefined;
+      note.value = req.note ?? '';
       error.hidden = true;
       shell.show();
-      width.focus();
+      q<HTMLInputElement>('#spec-w').focus();
     },
     close() {
       el.hidden = true;
@@ -81,14 +79,14 @@ export function mountSpecModal(parent: HTMLElement): SpecModal {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!current) return;
-    const spec = { width: Number(width.value), depth: Number(depth.value), needsPower: power.checked };
-    if (!(spec.width > 0 && spec.width <= 10 && spec.depth > 0 && spec.depth <= 10)) {
-      error.textContent = 'רוחב ועומק בין 0.5 ל-10 מטר';
+    const spec = { ...readSize(el, 'spec'), needsPower: power.checked };
+    if (!(spec.widthCm >= 20 && spec.widthCm <= 2000 && spec.depthCm >= 20 && spec.depthCm <= 2000)) {
+      error.textContent = 'רוחב ועומק בין 20 ס״מ ל-20 מטר';
       error.hidden = false;
       return;
     }
     try {
-      await busy(submit, () => current!.onSubmit(spec));
+      await busy(submit, () => current!.onSubmit(spec, note.value));
       modal.close();
     } catch (err) {
       error.textContent = err instanceof Error ? err.message : 'השמירה נכשלה';

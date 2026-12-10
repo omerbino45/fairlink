@@ -1,9 +1,9 @@
 /** Small pieces of markup and behaviour that several screens share. */
-import { dayLabel } from '../data/constants';
-import { dayKeyOf, formatDate, formatHours } from '../lib/dates';
+import { ALL_CITIES, REGIONS, dayLabel, lookupCity, type Region } from '../data/constants';
+import { fairDays, formatFairDates, formatHours, isMultiDay } from '../lib/dates';
 import { esc } from '../lib/dom';
 import { icon, type IconName } from '../lib/icons';
-import type { Fair, Participation, StallSpec } from '../types';
+import type { Business, Fair, Participation, StallSpec } from '../types';
 
 /** Status chip, in words as well as colour. `side` is who is looking at it. */
 export function statusChip(p: Participation, side: 'business' | 'producer'): string {
@@ -27,8 +27,25 @@ export function paymentChip(p: Participation): string {
     : '<span class="chip bg-accent-light text-accent-dark">טרם שולם</span>';
 }
 
+/** "2×0.8 מ'" when both sides are a metre or more, otherwise "80×60 ס״מ". */
+export function sizeText(widthCm: number, depthCm: number): string {
+  const metres = widthCm >= 100 && depthCm >= 100;
+  const n = (cm: number) => (metres ? String(Number((cm / 100).toFixed(2))) : String(cm));
+  return `<span class="tabnums" dir="ltr">${n(widthCm)}×${n(depthCm)}</span> ${metres ? "מ'" : 'ס״מ'}`;
+}
+
 export function stallSpecText(spec: StallSpec): string {
-  return `<span class="tabnums" dir="ltr">${spec.width}×${spec.depth}</span> מ'${spec.needsPower ? ' · עם חשמל' : ''}`;
+  return `${sizeText(spec.widthCm, spec.depthCm)}${spec.needsPower ? ' · עם חשמל' : ''}`;
+}
+
+/** "50–200 ₪" or "80 ₪" */
+export function productPriceText(b: Pick<Business, 'priceMin' | 'priceMax'>): string {
+  return b.priceMin === b.priceMax ? `${b.priceMin} ₪` : `${b.priceMin}–${b.priceMax} ₪`;
+}
+
+/** The stall's categories, with the free "other" one last. */
+export function businessCategories(b: Pick<Business, 'categories' | 'categoryOther'>): string[] {
+  return [...b.categories, ...(b.categoryOther.trim() ? [b.categoryOther.trim()] : [])];
 }
 
 export function priceText(fair: Fair): string {
@@ -42,14 +59,107 @@ export function fairFactsHTML(fair: Fair, cls = 'text-[15px] text-ink-soft'): st
     `<li class="flex items-start gap-2">${icon(name, 'icon mt-[3px] opacity-70 shrink-0')}<span>${text}</span></li>`;
   const place = [fair.address, fair.city].filter(Boolean).map(esc).join(', ');
   return `<ul class="flex flex-col gap-1.5 ${cls}">
-    ${row('calendar', `${esc(formatDate(fair.startsAt))} · <span class="tabnums" dir="ltr">${esc(formatHours(fair.startsAt, fair.endsAt))}</span>`)}
+    ${row('calendar', `<span class="tabnums">${esc(formatFairDates(fair.startsAt, fair.endsAt))}</span> · <span class="tabnums" dir="ltr">${esc(formatHours(fair.startsAt, fair.endsAt))}</span>${isMultiDay(fair.startsAt, fair.endsAt) ? ' בכל יום' : ''}`)}
     ${row('pin', place || esc(fair.region))}
-    ${row('tag', esc(priceText(fair)))}
+    ${row('tag', esc(priceText(fair)) + (fair.priceNote ? ` <span class="opacity-75">· ${esc(fair.priceNote)}</span>` : ''))}
   </ul>`;
 }
 
+/** "שישי", or "שישי–שבת" for a fair of several days. */
 export function dayChip(fair: Fair): string {
-  return `<span class="chip bg-white/95 text-ink shadow-sm">${esc(dayLabel(dayKeyOf(fair.startsAt)))}</span>`;
+  const days = fairDays(fair.startsAt, fair.endsAt);
+  const text = days.length > 1 ? `${dayLabel(days[0]!)}–${dayLabel(days[days.length - 1]!)}` : dayLabel(days[0]!);
+  return `<span class="chip bg-white/95 text-ink shadow-sm">${esc(text)}</span>`;
+}
+
+/* ---------- Form fields shared by the profile, fair and stall-size forms ---------- */
+
+/** Width and depth inputs with one unit picker (metres or centimetres). Read with readSize(). */
+export function sizeFieldsHTML(prefix: string): string {
+  return `<div class="flex flex-col gap-2">
+    <div class="grid grid-cols-[1fr_1fr_auto] gap-3 items-end">
+      <label class="field-label" for="${prefix}-w">רוחב
+        <input id="${prefix}-w" type="number" min="0" step="any" inputmode="decimal" class="field tabnums">
+      </label>
+      <label class="field-label" for="${prefix}-d">עומק
+        <input id="${prefix}-d" type="number" min="0" step="any" inputmode="decimal" class="field tabnums">
+      </label>
+      <label class="field-label" for="${prefix}-unit">יחידה
+        <select id="${prefix}-unit" class="field"><option value="m">מטר</option><option value="cm">ס״מ</option></select>
+      </label>
+    </div>
+  </div>`;
+}
+
+export function writeSize(root: ParentNode, prefix: string, widthCm: number, depthCm: number): void {
+  const metres = widthCm >= 100 && depthCm >= 100;
+  root.querySelector<HTMLSelectElement>(`#${prefix}-unit`)!.value = metres ? 'm' : 'cm';
+  root.querySelector<HTMLInputElement>(`#${prefix}-w`)!.value = String(metres ? widthCm / 100 : widthCm);
+  root.querySelector<HTMLInputElement>(`#${prefix}-d`)!.value = String(metres ? depthCm / 100 : depthCm);
+}
+
+/** Size in whole centimetres; NaN when a side is empty. */
+export function readSize(root: ParentNode, prefix: string): { widthCm: number; depthCm: number } {
+  const factor = root.querySelector<HTMLSelectElement>(`#${prefix}-unit`)!.value === 'm' ? 100 : 1;
+  const read = (side: string) => {
+    const raw = root.querySelector<HTMLInputElement>(`#${prefix}-${side}`)!.value;
+    return raw.trim() === '' ? NaN : Math.round(Number(raw) * factor);
+  };
+  return { widthCm: read('w'), depthCm: read('d') };
+}
+
+/** One shared <datalist> of every Israeli locality, added to the page once. */
+function ensureCityList(): void {
+  if (document.getElementById('city-options')) return;
+  const list = document.createElement('datalist');
+  list.id = 'city-options';
+  list.innerHTML = ALL_CITIES.map((c) => `<option value="${esc(c)}"></option>`).join('');
+  document.body.append(list);
+}
+
+/** City input with autocomplete. The region fills itself from the city; a region picker shows only for an unknown city. */
+export function cityFieldHTML(prefix: string, required = false): string {
+  return `<div class="flex flex-col gap-1.5">
+    <label class="field-label" for="${prefix}-city">עיר / יישוב${required ? ' *' : ''}
+      <input id="${prefix}-city" list="city-options" autocomplete="off" class="field" placeholder="התחילו להקליד, למשל רעננה">
+    </label>
+    <p data-region-hint class="text-[13px] text-ink-muted min-h-[1.2em]"></p>
+    <label data-region-pick class="field-label" for="${prefix}-region" hidden>אזור
+      <select id="${prefix}-region" class="field">${REGIONS.map((r) => `<option>${esc(r)}</option>`).join('')}</select>
+    </label>
+  </div>`;
+}
+
+export function wireCityField(root: HTMLElement, prefix: string): void {
+  ensureCityList();
+  const input = root.querySelector<HTMLInputElement>(`#${prefix}-city`)!;
+  const update = () => {
+    const known = lookupCity(input.value);
+    const hint = root.querySelector<HTMLElement>('[data-region-hint]')!;
+    const pick = root.querySelector<HTMLElement>('[data-region-pick]')!;
+    if (known) {
+      hint.innerHTML = `${icon('pin', 'w-3.5 h-3.5 inline -mt-0.5')} אזור: <b class="text-ink-soft">${esc(known.region)}</b>`;
+      root.querySelector<HTMLSelectElement>(`#${prefix}-region`)!.value = known.region;
+    } else hint.textContent = input.value.trim() ? 'יישוב שלא ברשימה. בחרו אזור:' : '';
+    pick.hidden = !!known || !input.value.trim();
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('change', update);
+  (input as HTMLInputElement & { refreshRegion?: () => void }).refreshRegion = update;
+}
+
+export function writeCity(root: HTMLElement, prefix: string, city: string, region: Region): void {
+  const input = root.querySelector<HTMLInputElement>(`#${prefix}-city`)!;
+  input.value = city;
+  root.querySelector<HTMLSelectElement>(`#${prefix}-region`)!.value = region;
+  input.dispatchEvent(new Event('input'));
+}
+
+export function readCity(root: HTMLElement, prefix: string): { city: string; region: Region } {
+  return {
+    city: root.querySelector<HTMLInputElement>(`#${prefix}-city`)!.value,
+    region: root.querySelector<HTMLSelectElement>(`#${prefix}-region`)!.value as Region,
+  };
 }
 
 /** Tab bar. Buttons carry data-tab; markTabs() styles the active one. */
@@ -127,6 +237,22 @@ export async function attempt(button: HTMLButtonElement | null, toast: (m: strin
   } catch (err) {
     toast(err instanceof Error ? err.message : 'הפעולה נכשלה');
   }
+}
+
+/** A string of pennant flags in the brand colours, as decoration. */
+export function buntingSVG(flags = 14): string {
+  const colors = ['#EA580C', '#F2B33D', '#1F4D3A', '#FDEBDC'];
+  const w = 40;
+  const width = flags * w;
+  const sag = (x: number) => 4 + 8 * Math.sin((Math.PI * x) / width);
+  const tri = Array.from({ length: flags }, (_, i) => {
+    const x1 = i * w + 4;
+    const x2 = x1 + w - 8;
+    const xm = (x1 + x2) / 2;
+    return `<path d="M${x1} ${sag(x1).toFixed(1)} L${x2} ${sag(x2).toFixed(1)} L${xm} ${(sag(xm) + 22).toFixed(1)}Z" fill="${colors[i % colors.length]}"/>`;
+  }).join('');
+  const rope = Array.from({ length: 21 }, (_, i) => `${((i * width) / 20).toFixed(0)} ${sag((i * width) / 20).toFixed(1)}`).join(' L');
+  return `<svg class="bunting" viewBox="0 0 ${width} 36" preserveAspectRatio="none" aria-hidden="true"><path d="M${rope}" fill="none" stroke="#9A3412" stroke-width="1.5"/>${tri}</svg>`;
 }
 
 export const emptyBox = (title: string, text: string, action = '') => `

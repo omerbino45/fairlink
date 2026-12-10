@@ -1,3 +1,4 @@
+import type { Fair } from './types';
 import { mountFairModal } from './components/fairModal';
 import { mountGallery } from './components/galleryModal';
 import { mountHeader } from './components/header';
@@ -22,9 +23,9 @@ export function createApp(root: HTMLElement, store: AppStore = createAppStore())
   const gallery = mountGallery(root, store);
   const fairModal = mountFairModal(root, store, toast);
   const specModal = mountSpecModal(root);
-  const openFair = () => {
+  const openFair = (fair?: Fair) => {
     setRole(store, 'producer');
-    fairModal.open();
+    fairModal.open(fair);
   };
 
   shell.append(html('<a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[70] btn btn-primary btn-sm">דילוג לתוכן</a>'));
@@ -62,7 +63,7 @@ export function createApp(root: HTMLElement, store: AppStore = createAppStore())
   shell.append(
     html(`
       <footer class="bg-ink text-paper/75">
-        <div class="awning h-2" aria-hidden="true"></div>
+        <div class="awning-edge" aria-hidden="true"></div>
         <div class="wrap py-10 flex flex-col gap-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <span class="flex items-center gap-2.5">

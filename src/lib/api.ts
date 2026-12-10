@@ -10,6 +10,7 @@ import {
   upsertFair,
   upsertParticipation,
   removeParticipation,
+  removeFair,
   type AppStore,
 } from '../state/appStore';
 import type { Business, BusinessDraft, Fair, FairCounts, FairDraft, Participation, ParticipationStatus, PaymentStatus, StallSpec } from '../types';
@@ -122,10 +123,17 @@ export async function saveBusiness(store: AppStore, draft: BusinessDraft, photos
 
 /* ---------- Fairs ---------- */
 
-export async function createFair(store: AppStore, draft: FairDraft): Promise<Fair> {
-  await ensureSession();
-  const { data, error } = await supabase.from('fairs').insert(fairColumns(draft)).select().single();
-  if (error || !data) fail('פתיחת היריד נכשלה', error);
+/** Creates a fair, or updates one of the user's fairs when `existing` is given. `cover` is a new cover photo to upload. */
+export async function saveFair(store: AppStore, draft: FairDraft, cover: FormPhoto | null, existing?: Fair): Promise<Fair> {
+  const userId = await ensureSession();
+  const columns: Record<string, unknown> = fairColumns(draft);
+  if (cover) columns.cover_photo = (await uploadPhotos(userId, [cover]))[0] ?? '';
+  else if (existing && cover === null) columns.cover_photo = existing.coverPhoto;
+  const query = existing
+    ? supabase.from('fairs').update(columns).eq('id', existing.id).select().single()
+    : supabase.from('fairs').insert(columns).select().single();
+  const { data, error } = await query;
+  if (error || !data) fail(existing ? 'שמירת היריד נכשלה' : 'פתיחת היריד נכשלה', error);
   const fair = toFair(data as FairRow);
   const priv = { fair_id: fair.id, contact_phone: normalizePhone(draft.contactPhone), payment_link: draft.paymentLink.trim() };
   const p = await supabase.from('fair_private').upsert(priv);
@@ -134,6 +142,13 @@ export async function createFair(store: AppStore, draft: FairDraft): Promise<Fai
   setFairPrivate(store, { fairId: fair.id, contactPhone: priv.contact_phone, paymentLink: priv.payment_link });
   store.set({ selectedFairId: fair.id });
   return fair;
+}
+
+/** Deletes one of the user's fairs, with its applications and invitations. */
+export async function deleteFair(store: AppStore, fairId: number): Promise<void> {
+  const { error } = await supabase.from('fairs').delete().eq('id', fairId);
+  if (error) fail('מחיקת היריד נכשלה', error);
+  removeFair(store, fairId);
 }
 
 export async function updatePaymentLink(store: AppStore, fairId: number, paymentLink: string): Promise<void> {
@@ -146,16 +161,24 @@ export async function updatePaymentLink(store: AppStore, fairId: number, payment
 
 /* ---------- Participations ---------- */
 
-async function insertParticipation(store: AppStore, fairId: number, businessId: number, initiatedBy: 'business' | 'producer', stall: StallSpec | null): Promise<Participation> {
+async function insertParticipation(
+  store: AppStore,
+  fairId: number,
+  businessId: number,
+  initiatedBy: 'business' | 'producer',
+  stall: StallSpec | null,
+  note = '',
+): Promise<Participation> {
   const { data, error } = await supabase
     .from('participations')
     .insert({
       fair_id: fairId,
       business_id: businessId,
       initiated_by: initiatedBy,
-      stall_width_m: stall?.width ?? null,
-      stall_depth_m: stall?.depth ?? null,
+      stall_width_cm: stall?.widthCm ?? null,
+      stall_depth_cm: stall?.depthCm ?? null,
       needs_power: stall?.needsPower ?? null,
+      note: note.trim(),
     })
     .select()
     .single();
@@ -166,9 +189,9 @@ async function insertParticipation(store: AppStore, fairId: number, businessId: 
   return p;
 }
 
-/** A stall owner applies to a fair, with the stall they will bring to it. */
-export function applyToFair(store: AppStore, fairId: number, businessId: number, stall: StallSpec): Promise<Participation> {
-  return insertParticipation(store, fairId, businessId, 'business', stall);
+/** A stall owner applies to a fair, with the stall they will bring to it and an optional message to the organizer. */
+export function applyToFair(store: AppStore, fairId: number, businessId: number, stall: StallSpec, note = ''): Promise<Participation> {
+  return insertParticipation(store, fairId, businessId, 'business', stall, note);
 }
 
 /** A producer invites a stall to one of their fairs. */
@@ -193,8 +216,10 @@ export function setPayment(store: AppStore, id: number, payment: PaymentStatus):
   return patchParticipation(store, id, { payment }, 'עדכון התשלום נכשל');
 }
 
-export function setStallSpec(store: AppStore, id: number, stall: StallSpec): Promise<Participation> {
-  return patchParticipation(store, id, { stall_width_m: stall.width, stall_depth_m: stall.depth, needs_power: stall.needsPower }, 'עדכון מפרט הדוכן נכשל');
+export function setStallSpec(store: AppStore, id: number, stall: StallSpec, note?: string): Promise<Participation> {
+  const patch: Record<string, unknown> = { stall_width_cm: stall.widthCm, stall_depth_cm: stall.depthCm, needs_power: stall.needsPower };
+  if (note !== undefined) patch.note = note.trim();
+  return patchParticipation(store, id, patch, 'עדכון מפרט הדוכן נכשל');
 }
 
 /** Withdraws a pending application or invitation. */

@@ -2,7 +2,7 @@ import { CLOSE_ICON, esc, html } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { findBusiness, type AppStore } from '../state/appStore';
 import type { Business } from '../types';
-import { modalShell } from './ui';
+import { businessCategories, modalShell, productPriceText, sizeText } from './ui';
 
 export interface Gallery {
   open(businessId: number, photoIndex?: number): void;
@@ -74,7 +74,7 @@ export function mountGallery(parent: HTMLElement, store: AppStore): Gallery {
       returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       index = Math.min(Math.max(0, photoIndex), business.photos.length - 1);
       q('[data-title]').textContent = business.name;
-      q('[data-meta]').textContent = `${business.city || business.region} · ${business.category} · דוכן ${business.stallWidth}×${business.stallDepth} מ'`;
+      q('[data-meta]').innerHTML = `${esc(business.city || business.region)} · ${esc(businessCategories(business).join(', '))} · דוכן ${sizeText(business.widthCm, business.depthCm)} · ${productPriceText(business)}`;
       render();
       shell.show();
       closeBtn.focus();

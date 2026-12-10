@@ -8,12 +8,44 @@ const dateFmt = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeri
 const shortDateFmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', timeZone: TZ });
 const timeFmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
 
-/** Friday, Saturday or a weekday, in Israel time. */
+const WEEKDAYS: Record<string, DayKey> = { Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' };
+
+/** Day of the week in Israel time. */
 export function dayKeyOf(iso: string): DayKey {
-  const day = weekdayFmt.format(new Date(iso));
-  if (day === 'Fri') return 'fri';
-  if (day === 'Sat') return 'sat';
-  return 'weekday';
+  return WEEKDAYS[weekdayFmt.format(new Date(iso))] ?? 'sun';
+}
+
+const ymdFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** "2026-12-18" (Israel date) of an ISO timestamp. */
+export function israelDate(iso: string): string {
+  return ymdFmt.format(new Date(iso));
+}
+
+/** "10:00" (Israel time) of an ISO timestamp. */
+export function israelTime(iso: string): string {
+  return timeFmt.format(new Date(iso));
+}
+
+/** True when the fair ends on a later Israel date than it starts. */
+export function isMultiDay(startIso: string, endIso: string | null): boolean {
+  return !!endIso && israelDate(endIso) > israelDate(startIso);
+}
+
+/** Every day of the week the fair is open on (one entry per date, at most 7). */
+export function fairDays(startIso: string, endIso: string | null): DayKey[] {
+  const days: DayKey[] = [];
+  const end = new Date(endIso ?? startIso).getTime();
+  for (let t = new Date(startIso).getTime(); t <= end + 3600 * 1000 && days.length < 7; t += 24 * 3600 * 1000) {
+    const d = dayKeyOf(new Date(t).toISOString());
+    if (!days.includes(d)) days.push(d);
+  }
+  return days;
+}
+
+/** "יום שישי, 12 בדצמבר" or, for several days, "12.12–14.12" */
+export function formatFairDates(startIso: string, endIso: string | null): string {
+  return isMultiDay(startIso, endIso) ? `${formatShortDate(startIso)}–${formatShortDate(endIso!)}` : formatDate(startIso);
 }
 
 /** "יום שישי, 12 בדצמבר" */
@@ -26,10 +58,10 @@ export function formatShortDate(iso: string): string {
   return shortDateFmt.format(new Date(iso)).replace('/', '.');
 }
 
-/** "10:00–16:00" (or just the start time) */
+/** Daily hours, "10:00–16:00" (or just the opening time) */
 export function formatHours(startIso: string, endIso: string | null): string {
-  const start = timeFmt.format(new Date(startIso));
-  return endIso ? `${start}–${timeFmt.format(new Date(endIso))}` : start;
+  const start = israelTime(startIso);
+  return endIso ? `${start}–${israelTime(endIso)}` : start;
 }
 
 /** Offset of Israel time from UTC on a given date, in minutes (120 in winter, 180 in summer). */

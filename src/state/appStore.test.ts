@@ -25,9 +25,9 @@ describe('app store', () => {
     const listener = vi.fn();
     store.subscribe(listener);
     setRole(store, 'vendor');
-    setFilter(store, 'price', 'high');
+    setFilter(store, 'maxPrice', 200);
     expect(listener).toHaveBeenCalledTimes(2);
-    expect(store.get().filters.price).toBe('high');
+    expect(store.get().filters.maxPrice).toBe(200);
   });
 
   it('finds the user’s own stall and fairs', () => {

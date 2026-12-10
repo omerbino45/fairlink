@@ -10,7 +10,7 @@ export function fitToPhotoLimit<T>(alreadyChosen: number, picked: readonly T[], 
   return { accepted, skipped: picked.length - accepted.length };
 }
 
-/** Scales an uploaded image down to PHOTO_MAX_SIDE and returns it as a JPEG data URL. Browser only. */
+/** Scales an uploaded image down to PHOTO_MAX_SIDE and compresses it to a JPEG data URL (typically 150–300 KB). Browser only. */
 export function resizeImage(file: File, maxSide = PHOTO_MAX_SIDE): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -27,7 +27,7 @@ export function resizeImage(file: File, maxSide = PHOTO_MAX_SIDE): Promise<strin
         return;
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.85));
+      resolve(canvas.toDataURL('image/jpeg', 0.78));
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
