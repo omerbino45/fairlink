@@ -13,11 +13,16 @@
     scroll-padding-top: 5.5rem;
   }
 
+  /* Nothing may push the page sideways. clip (unlike hidden) keeps the sticky header working */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     @apply m-0 bg-paper font-sans text-ink antialiased;
     font-size: 16px;
     line-height: 1.6;
-    overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -129,7 +134,9 @@
   .overlay {
     position: fixed;
     inset: 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    touch-action: pan-y;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
@@ -137,7 +144,9 @@
   .sheet {
     max-height: 92vh;
     max-height: 92dvh;
+    overflow-x: hidden;
     overflow-y: auto;
+    touch-action: pan-y;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -145,6 +154,19 @@
   /* Title row with the close button stays in view while the dialog scrolls */
   .sheet-head {
     @apply sticky top-0 z-10 bg-white -mx-5 px-5 -mt-5 pt-5 pb-3 sm:-mx-7 sm:px-7 sm:-mt-7 sm:pt-7;
+  }
+
+  /* iPhone's native date and time pickers keep a fixed width and stick out of narrow columns */
+  input[type='date'],
+  input[type='time'] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    display: block;
+  }
+  input[type='date']::-webkit-date-and-time-value,
+  input[type='time']::-webkit-date-and-time-value {
+    text-align: start;
   }
 
   /* ---------- Buttons: one shape, three tones ---------- */
@@ -211,13 +233,13 @@
 
   /* ---------- Forms ---------- */
   .field {
-    @apply w-full min-h-[48px] rounded-xl border border-line-strong bg-white px-3.5 text-base text-ink
+    @apply w-full min-w-0 min-h-[48px] rounded-xl border border-line-strong bg-white px-3.5 text-base text-ink
       placeholder:text-ink-muted/70 transition-colors
       hover:border-ink-muted focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/15;
   }
 
   .field-label {
-    @apply flex flex-col gap-1.5 text-sm font-bold text-ink-soft;
+    @apply flex flex-col gap-1.5 text-sm font-bold text-ink-soft min-w-0;
   }
 
   .step-num {
@@ -313,16 +335,20 @@
   }
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: theme('colors.paper');
-}
-::-webkit-scrollbar-thumb {
-  background: theme('colors.line.strong');
-  border-radius: 9999px;
+/* Styled scrollbars only with a mouse. On phones a styled scrollbar becomes a real 8px strip
+   that takes room from the page and dialogs and lets them slide sideways; keep the phone's own. */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: theme('colors.paper');
+  }
+  ::-webkit-scrollbar-thumb {
+    background: theme('colors.line.strong');
+    border-radius: 9999px;
+  }
 }
 
 /* Loading spinner for buttons and the first load */
