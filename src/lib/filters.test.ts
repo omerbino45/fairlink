@@ -23,6 +23,10 @@ describe('filterBusinesses', () => {
   it('searches by name', () => {
     expect(filterBusinesses(stalls, { ...EMPTY_FILTERS, query: 'זהב' }).map((b) => b.id)).toEqual([1]);
   });
+
+  it('searches the categories too', () => {
+    expect(filterBusinesses(stalls, { ...EMPTY_FILTERS, query: 'מזווה' }).map((b) => b.id)).toEqual([2]);
+  });
 });
 
 describe('filterFairs', () => {

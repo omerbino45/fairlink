@@ -8,3 +8,6 @@ dist/
 .ruv-swarm/
 .claude/settings.local.json
 .cloudflare/
+test-results/
+playwright-report/
+e2e/.auth/

@@ -65,8 +65,17 @@ export async function loadAll(store: AppStore): Promise<void> {
     });
     await loadPrivate(store);
   } catch (error) {
-    store.set({ loading: false, loadError: error instanceof Error ? error.message : 'הטעינה נכשלה' });
+    store.set({ loading: false, loadError: loadErrorText(error) });
   }
+}
+
+/** Load failure in words for the visitor; the sign-in service answers in English. */
+function loadErrorText(error: unknown): string {
+  const status = (error as { status?: number } | null)?.status;
+  const message = error instanceof Error ? error.message : '';
+  if (status === 429 || /rate limit/i.test(message)) return 'יותר מדי כניסות חדשות מהרשת הזו בזמן קצר. נסו שוב בעוד כמה דקות.';
+  if (/failed to fetch|network/i.test(message)) return 'אין חיבור לאינטרנט. בדקו את החיבור ונסו שוב.';
+  return message || 'הטעינה נכשלה';
 }
 
 /** Contact details the database lets this user see (own rows, and the other side of approved participations). */
@@ -100,6 +109,18 @@ async function uploadPhotos(userId: string, photos: readonly FormPhoto[]): Promi
   return urls;
 }
 
+/** Deletes stored photos the user no longer uses. Best effort: a file left behind only costs space. */
+async function removeStoredPhotos(urls: readonly string[]): Promise<void> {
+  const marker = `/object/public/${PHOTO_BUCKET}/`;
+  const paths = urls.filter((u) => u.includes(marker)).map((u) => decodeURIComponent(u.slice(u.indexOf(marker) + marker.length)));
+  if (!paths.length) return;
+  try {
+    await supabase.storage.from(PHOTO_BUCKET).remove(paths);
+  } catch {
+    // ignore: the save itself already succeeded
+  }
+}
+
 /** Creates or updates the user's stall profile, uploading new photos first. */
 export async function saveBusiness(store: AppStore, draft: BusinessDraft, photos: readonly FormPhoto[], existing?: Business): Promise<Business> {
   const userId = await ensureSession();
@@ -111,6 +132,7 @@ export async function saveBusiness(store: AppStore, draft: BusinessDraft, photos
   const { data, error } = await query;
   if (error || !data) fail('שמירת הפרופיל נכשלה', error);
   const business = toBusiness(data as BusinessRow);
+  if (existing) await removeStoredPhotos(existing.photos.filter((u) => !urls.includes(u)));
 
   const whatsapp = normalizePhone(draft.whatsapp);
   const priv = await supabase.from('business_private').upsert({ business_id: business.id, whatsapp });
@@ -135,6 +157,7 @@ export async function saveFair(store: AppStore, draft: FairDraft, cover: FormPho
   const { data, error } = await query;
   if (error || !data) fail(existing ? 'שמירת היריד נכשלה' : 'פתיחת היריד נכשלה', error);
   const fair = toFair(data as FairRow);
+  if (existing?.coverPhoto && existing.coverPhoto !== fair.coverPhoto) await removeStoredPhotos([existing.coverPhoto]);
   const priv = { fair_id: fair.id, contact_phone: normalizePhone(draft.contactPhone), payment_link: draft.paymentLink.trim() };
   const p = await supabase.from('fair_private').upsert(priv);
   if (p.error) fail('שמירת פרטי הקשר של היריד נכשלה', p.error);
@@ -146,8 +169,10 @@ export async function saveFair(store: AppStore, draft: FairDraft, cover: FormPho
 
 /** Deletes one of the user's fairs, with its applications and invitations. */
 export async function deleteFair(store: AppStore, fairId: number): Promise<void> {
+  const cover = store.get().fairs.find((f) => f.id === fairId)?.coverPhoto;
   const { error } = await supabase.from('fairs').delete().eq('id', fairId);
   if (error) fail('מחיקת היריד נכשלה', error);
+  if (cover) await removeStoredPhotos([cover]);
   removeFair(store, fairId);
 }
 

@@ -268,13 +268,15 @@ export async function busy<T>(button: HTMLButtonElement | null, work: () => Prom
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   button.innerHTML = `<span class="spinner" aria-hidden="true"></span>${before}`;
+  const whileBusy = button.innerHTML;
   try {
     return await work();
   } finally {
     if (button.isConnected) {
       button.disabled = false;
       button.removeAttribute('aria-busy');
-      button.innerHTML = before;
+      // Keep a new label the screen set meanwhile (e.g. "publish" became "save changes")
+      if (button.innerHTML === whileBusy) button.innerHTML = before;
     }
   }
 }

@@ -13,7 +13,7 @@ const matches = (query: string, ...texts: string[]) => {
 export function filterBusinesses(list: readonly Business[], f: Filters): Business[] {
   return list.filter(
     (b) =>
-      matches(f.query, b.name, b.description, b.city, b.categoryOther) &&
+      matches(f.query, b.name, b.description, b.city, b.categoryOther, ...b.categories) &&
       (f.region === 'all' || b.region === f.region) &&
       (f.category === 'all' || b.categories.includes(f.category)) &&
       (f.maxPrice === null || b.priceMin <= f.maxPrice) &&
