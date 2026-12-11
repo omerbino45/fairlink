@@ -28,6 +28,8 @@ export interface User {
   context: BrowserContext;
   page: Page;
   touch: boolean;
+  /** Tests may read the clipboard (Chromium only) */
+  clipboard: boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ export async function newUser(browser: Browser, info: TestInfo, name: string): P
   const state = `e2e/.auth/${info.project.name}-${name}.json`;
   const context = await browser.newContext({
     ...info.project.use,
-    permissions: ['clipboard-read', 'clipboard-write'],
+    ...(browser.browserType().name() === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
     ...(existsSync(state) ? { storageState: state } : {}),
   });
   const page = await context.newPage();
@@ -47,7 +49,7 @@ export async function newUser(browser: Browser, info: TestInfo, name: string): P
   await open(page);
   mkdirSync('e2e/.auth', { recursive: true });
   await context.storageState({ path: state });
-  return { context, page, touch: !!info.project.use.hasTouch };
+  return { context, page, touch: !!info.project.use.hasTouch, clipboard: browser.browserType().name() === 'chromium' };
 }
 
 /** Loads the site and waits for the data. */
@@ -57,8 +59,17 @@ export async function open(page: Page): Promise<void> {
   await expect(page.locator('#producer-panel .stall').first()).toBeAttached({ timeout: 20_000 });
 }
 
+let inFront: Page | null = null;
+/** Brings the user's tab to the front: WebKit slows down tabs in the background. */
+async function front(u: User): Promise<void> {
+  if (inFront === u.page) return;
+  await u.page.bringToFront();
+  inFront = u.page;
+}
+
 /** Taps on a phone, clicks on a desktop. */
 export async function press(u: User, target: Locator): Promise<void> {
+  await front(u);
   if (u.touch) await target.tap();
   else await target.click();
 }
@@ -148,6 +159,30 @@ export async function createFair(u: User, f: FairInput): Promise<void> {
   await press(u, fairForm(u.page).locator('[data-submit]'));
   await expect(fairForm(u.page)).toBeHidden({ timeout: 20_000 });
   await expect(producerPanel(u.page).locator('h2', { hasText: f.title })).toBeVisible();
+}
+
+/** The open dialog cannot move sideways: nothing sticks out, and sideways scrolling is switched off. */
+export async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  const r = await page.evaluate(() => {
+    const ov = document.querySelector<HTMLElement>('.overlay:not([hidden])')!;
+    const boxes = [ov, ...ov.querySelectorAll<HTMLElement>('[data-sheet]')];
+    return boxes.map((el) => {
+      el.scrollLeft = 200;
+      const moved = el.scrollLeft;
+      el.scrollLeft = -200;
+      const movedBack = el.scrollLeft;
+      el.scrollLeft = 0;
+      const cs = getComputedStyle(el);
+      return { wider: el.scrollWidth - el.clientWidth, moved, movedBack, overflowX: cs.overflowX, touch: cs.touchAction };
+    });
+  });
+  for (const b of r) {
+    expect(b.wider).toBeLessThanOrEqual(0);
+    expect(b.moved).toBe(0);
+    expect(b.movedBack).toBe(0);
+    expect(b.overflowX).toBe('hidden');
+    expect(b.touch).toBe('pan-y');
+  }
 }
 
 /** How many files the user has in Storage. */

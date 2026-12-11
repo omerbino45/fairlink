@@ -13,6 +13,7 @@ import {
   cleanupUser,
   emptyUser,
   createFair,
+  expectNoSidewaysScroll,
   dayKey,
   fairForm,
   fillFair,
@@ -65,7 +66,6 @@ test.afterAll(async () => {
 test.describe('1. general', () => {
   test('role switch shows each screen and jumps to the top', async () => {
     const { page } = P;
-    await page.mouse.wheel(0, 1500);
     await page.evaluate(() => window.scrollTo(0, 1500));
     await asRole(P, 'vendor');
     await expect(page.locator('#producer-panel')).toBeHidden();
@@ -122,6 +122,7 @@ test.describe('1. general', () => {
     const y = await page.evaluate(() => window.scrollY);
     expect(y).toBe(600);
     expect(await locked()).toBe(true);
+    await expectNoSidewaysScroll(page);
     // scroll inside the form: the X stays on screen
     await form.evaluate((f) => (f.scrollTop = f.scrollHeight));
     await expect(form.locator('[data-close]')).toBeInViewport();
@@ -175,6 +176,10 @@ test.describe('1. general', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           await page.evaluate(() => window.innerWidth),
         );
+        await page.evaluate(() => window.scrollTo(300, window.scrollY));
+        expect(await page.evaluate(() => window.scrollX)).toBe(0);
+        await page.evaluate(() => window.scrollTo(-300, window.scrollY));
+        expect(await page.evaluate(() => window.scrollX)).toBe(0);
       }
     }
     await asRole(P, 'producer');
@@ -234,6 +239,7 @@ test.describe('2. producer catalog', () => {
     await expect(cards).toHaveCount(total);
 
     await panel.locator('#filter-region').selectOption('הדרום');
+    await expect(results).toContainText('מוצגים'); // wait for the list to redraw
     for (const card of await cards.all()) await expect(card).toContainText('הדרום');
     await panel.locator('#filter-region').selectOption('all');
 
@@ -246,8 +252,11 @@ test.describe('2. producer catalog', () => {
     await panel.locator('#filter-price').fill('');
 
     await panel.locator('#filter-power').selectOption('yes');
+    await expect(results).toContainText('מוצגים');
+    const withPower = await results.textContent();
     for (const card of await cards.all()) await expect(card).toContainText('צריך חשמל');
     await panel.locator('#filter-power').selectOption('no');
+    await expect(results).not.toHaveText(withPower!);
     for (const card of await cards.all()) await expect(card).toContainText('בלי חשמל');
 
     // clear button resets everything
@@ -277,6 +286,7 @@ test.describe('2. producer catalog', () => {
     const total = Number((await count.textContent())!.split('/')[1]);
     await expect(count).toHaveText(`1 / ${total}`);
     await expect(g.locator('[data-meta]')).toContainText('דוכן');
+    await expectNoSidewaysScroll(page);
     await press(N, g.locator('[data-next]'));
     await expect(count).toHaveText(`2 / ${total}`);
     await press(N, g.locator('[data-prev]'));
@@ -348,6 +358,7 @@ test.describe('4. fair form', () => {
     await fillFair(P, { title: 'x', start: '10:00', end: '17:00', endDate: isoIn(8) });
     await press(P, form.locator('[data-submit]'));
     await expect(form.locator('[data-error]')).toContainText('תאריך סיום אחרי ההתחלה');
+    await expectNoSidewaysScroll(page); // both date pickers shown side by side
     await press(P, form.locator('#fair-multi'));
     await expect(form.locator('[data-end-date]')).toBeHidden();
     await fillFair(P, { title: 'x', pay: 'http://not-secure.example' });
@@ -704,6 +715,7 @@ test.describe('7. apply → approve → pay → cancel', () => {
     await expect(form.locator('#spec-w')).toHaveValue('2');
     await expect(form.locator('#spec-power')).toBeChecked();
     await expect(form.locator('#spec-note')).toBeVisible();
+    await expectNoSidewaysScroll(page);
     await form.locator('#spec-unit').selectOption('cm');
     await form.locator('#spec-w').fill('10');
     await press(V, form.locator('[data-submit]'));
@@ -767,8 +779,8 @@ test.describe('7. apply → approve → pay → cancel', () => {
     const copy = producerPanel(page).locator('[data-copy^="+"]');
     await expect(copy).toBeEnabled();
     await press(P, copy);
-    await expect(toast(page)).toContainText('הועתק');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('+972502222222');
+    await expect(toast(page)).toContainText(P.clipboard ? 'הועתק' : /הועתק|ההעתקה נכשלה/);
+    if (P.clipboard) expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('+972502222222');
     const msg = producerPanel(page).locator('a', { hasText: 'הודעת פתיחה' });
     const href = decodeURIComponent((await msg.getAttribute('href'))!);
     expect(href).toContain(fair.a);
@@ -792,7 +804,7 @@ test.describe('7. apply → approve → pay → cancel', () => {
     await press(P, producerPanel(page).locator('[data-pay-form] [type=submit]'));
     await expect(toast(page)).toContainText('קישור התשלום נשמר');
     await press(P, producerPanel(page).locator('[data-pay-form] [data-copy]'));
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/pay2');
+    if (P.clipboard) expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/pay2');
   });
 
   test('stall owner sees approval, contact, payment link and WhatsApp to the producer', async () => {

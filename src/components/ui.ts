@@ -216,8 +216,13 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
  */
 export function modalShell(el: HTMLElement, onClose: () => void = () => {}): { show(): void; close(): void } {
   let inHistory = false;
+  const toTop = () => {
+    el.scrollTop = 0;
+    el.querySelector<HTMLElement>('[data-sheet]')?.scrollTo(0, 0);
+  };
   const hide = () => {
     if (el.hidden) return false;
+    toTop(); // Safari keeps a hidden box's scroll position, so reset it before hiding
     el.hidden = true;
     lockPageScroll(false);
     onClose();
@@ -251,8 +256,7 @@ export function modalShell(el: HTMLElement, onClose: () => void = () => {}): { s
           inHistory = true;
         }
       }
-      el.scrollTop = 0;
-      el.querySelector<HTMLElement>('[data-sheet]')?.scrollTo(0, 0);
+      toTop();
       el.classList.remove('dialog-in');
       void el.offsetWidth;
       el.classList.add('dialog-in');

@@ -22,6 +22,9 @@ export default defineConfig({
   },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // Safari's engine (WebKit) on the narrowest common screen. WebKit runs the whole suite very slowly
+    // under Playwright, so here only the scrolling, dialog and gallery tests run.
+    { name: 'iphone', use: { ...devices['iPhone SE'] }, timeout: 180_000, grep: /1\. general|gallery|no uncaught/ },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {
