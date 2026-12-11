@@ -56,8 +56,7 @@ export function businessCardHTML(b: Business, ctx: CardContext): string {
     : '';
 
   return `
-    <article class="stall card overflow-hidden flex flex-col awning-top">
-      <div class="awning-edge awning-edge-sm" aria-hidden="true"></div>
+    <article class="stall card overflow-hidden flex flex-col">
       ${cover}
       <div class="p-5 flex flex-col gap-4 flex-1">
         ${thumbs}

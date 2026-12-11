@@ -194,21 +194,70 @@ export function setBadge(root: HTMLElement, tab: string, count: number): void {
   badge.setAttribute('aria-label', `${count} ממתינים`);
 }
 
-/** Wires Escape / backdrop click to `close` and returns a show() with the entry animation. */
-export function modalShell(el: HTMLElement, close: () => void): { show(): void } {
+let openModals = 0;
+const finePointer = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** Stops the page behind an open dialog from scrolling (on phones too). */
+function lockPageScroll(lock: boolean): void {
+  openModals = Math.max(0, openModals + (lock ? 1 : -1));
+  document.documentElement.classList.toggle('modal-open', openModals > 0);
+}
+
+/** Focuses a field only with a mouse: on phones it would pop the keyboard over the dialog. */
+export function focusOnDesktop(target: HTMLElement | null): void {
+  if (target && finePointer()) target.focus({ preventScroll: true });
+}
+
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+/**
+ * Shows and hides a dialog overlay: Escape, backdrop tap and the phone's back button close it,
+ * and the page behind it stays put while it is open. `onClose` runs after it hides.
+ */
+export function modalShell(el: HTMLElement, onClose: () => void = () => {}): { show(): void; close(): void } {
+  let inHistory = false;
+  const hide = () => {
+    if (el.hidden) return false;
+    el.hidden = true;
+    lockPageScroll(false);
+    onClose();
+    return true;
+  };
+  const close = () => {
+    if (!hide()) return;
+    if (inHistory) {
+      inHistory = false;
+      history.back();
+    }
+  };
   el.addEventListener('click', (e) => {
-    if (e.target === el) close();
+    if (e.target === el || (e.target as HTMLElement).hasAttribute('data-backdrop')) close();
   });
   document.addEventListener('keydown', (e) => {
     if (!el.hidden && e.key === 'Escape') close();
   });
+  window.addEventListener('popstate', () => {
+    if (!inHistory) return;
+    inHistory = false;
+    hide();
+  });
   return {
     show() {
-      el.hidden = false;
+      if (el.hidden) {
+        el.hidden = false;
+        lockPageScroll(true);
+        if (!inHistory) {
+          history.pushState({ modal: true }, '');
+          inHistory = true;
+        }
+      }
+      el.scrollTop = 0;
+      el.querySelector<HTMLElement>('[data-sheet]')?.scrollTo(0, 0);
       el.classList.remove('dialog-in');
       void el.offsetWidth;
       el.classList.add('dialog-in');
     },
+    close,
   };
 }
 
@@ -237,22 +286,6 @@ export async function attempt(button: HTMLButtonElement | null, toast: (m: strin
   } catch (err) {
     toast(err instanceof Error ? err.message : 'הפעולה נכשלה');
   }
-}
-
-/** A string of pennant flags in the brand colours, as decoration. */
-export function buntingSVG(flags = 14): string {
-  const colors = ['#EA580C', '#F2B33D', '#1F4D3A', '#FDEBDC'];
-  const w = 40;
-  const width = flags * w;
-  const sag = (x: number) => 4 + 8 * Math.sin((Math.PI * x) / width);
-  const tri = Array.from({ length: flags }, (_, i) => {
-    const x1 = i * w + 4;
-    const x2 = x1 + w - 8;
-    const xm = (x1 + x2) / 2;
-    return `<path d="M${x1} ${sag(x1).toFixed(1)} L${x2} ${sag(x2).toFixed(1)} L${xm} ${(sag(xm) + 22).toFixed(1)}Z" fill="${colors[i % colors.length]}"/>`;
-  }).join('');
-  const rope = Array.from({ length: 21 }, (_, i) => `${((i * width) / 20).toFixed(0)} ${sag((i * width) / 20).toFixed(1)}`).join(' L');
-  return `<svg class="bunting" viewBox="0 0 ${width} 36" preserveAspectRatio="none" aria-hidden="true"><path d="M${rope}" fill="none" stroke="#9A3412" stroke-width="1.5"/>${tri}</svg>`;
 }
 
 export const emptyBox = (title: string, text: string, action = '') => `

@@ -63,7 +63,7 @@ export function createApp(root: HTMLElement, store: AppStore = createAppStore())
   shell.append(
     html(`
       <footer class="bg-ink text-paper/75">
-        <div class="awning-edge" aria-hidden="true"></div>
+        <div class="awning h-2" aria-hidden="true"></div>
         <div class="wrap py-10 flex flex-col gap-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <span class="flex items-center gap-2.5">

@@ -19,7 +19,7 @@ import type { AppState, Business, Fair, FairFilters, Participation, StallSpec } 
 import { mountProfileForm } from './profileForm';
 import type { SpecModal } from './specModal';
 import type { ShowToast } from './toast';
-import { attempt, buntingSVG, dayChip, emptyBox, fairFactsHTML, markTabs, paymentChip, setBadge, stallSpecText, statusChip, tabsHTML, waitsOn } from './ui';
+import { attempt, dayChip, emptyBox, fairFactsHTML, markTabs, paymentChip, setBadge, stallSpecText, statusChip, tabsHTML, waitsOn } from './ui';
 
 interface VendorViewOptions {
   toast: ShowToast;
@@ -45,8 +45,7 @@ function fairCardHTML(s: AppState, fair: Fair, business: Business | undefined): 
   else if (spots === 0) action = '<span class="chip bg-sand text-ink-muted">כל המקומות תפוסים</span>';
   else action = `<button type="button" data-apply="${fair.id}" class="btn btn-accent flex-1">הגשת מועמדות</button>`;
   return `
-    <article class="stall card overflow-hidden flex flex-col awning-top">
-      <div class="awning-edge awning-edge-sm" aria-hidden="true"></div>
+    <article class="stall card overflow-hidden flex flex-col">
       <div class="relative aspect-[16/9] overflow-hidden bg-sand">
         ${fair.coverPhoto ? `<img src="${esc(fair.coverPhoto)}" alt="" loading="lazy" class="w-full h-full object-cover">` : ''}
         <span class="absolute top-6 start-3">${dayChip(fair)}</span>
@@ -112,7 +111,6 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
     <div>
       <section class="wrap pt-8 sm:pt-12 lg:pt-14 pb-12 lg:pb-16 grid gap-10 lg:gap-14 lg:grid-cols-12 lg:items-center">
         <div class="lg:col-span-7 flex flex-col gap-6">
-          <div class="enter -mb-2 max-w-md opacity-90">${buntingSVG(10)}</div>
           <span class="eyebrow enter">לבעלי דוכנים ועסקים קטנים</span>
           <h1 class="enter text-[2.5rem] leading-[1.08] sm:text-6xl sm:leading-[1.04] xl:text-7xl xl:leading-[1.02]">כל הירידים במקום אחד, בלי לרדוף אחרי מפיקים</h1>
           <p class="enter-2 text-ink-soft text-lg sm:text-xl max-w-xl leading-relaxed">מסננים לפי אזור ויום, מגישים מועמדות בלחיצה, ורואים מה אושר, מה שולם ואיך מגיעים.</p>
@@ -128,8 +126,7 @@ export function mountVendorView(parent: HTMLElement, store: AppStore, { toast, s
         </div>
       </section>
 
-      <section id="vendor-panel" class="bg-white border-b border-line scroll-mt-24 awning-top">
-        <div class="awning-edge" aria-hidden="true"></div>
+      <section id="vendor-panel" class="bg-white border-y border-line scroll-mt-24">
         <div class="wrap py-12 sm:py-16 flex flex-col gap-8">
           <div data-tabs>${tabsHTML('אזור בעל הדוכן', TABS)}</div>
 

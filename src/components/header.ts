@@ -12,7 +12,7 @@ interface HeaderOptions {
 /** Sticky top bar: logo, producer/vendor switch and the "new fair" button. */
 export function mountHeader(parent: HTMLElement, store: AppStore, { onOpenFair }: HeaderOptions): void {
   const el = html(`
-    <header class="site-header sticky z-30 bg-paper/90 backdrop-blur-md">
+    <header class="site-header sticky z-30 bg-paper/85 backdrop-blur-md border-b border-line/80">
       <div class="wrap py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-4 gap-y-3">
         <a href="#" data-home class="group flex items-center gap-2.5 justify-self-start min-h-[44px]" aria-label="FairLink – דף הבית">
           <span class="w-10 h-10 rounded-xl bg-accent text-paper flex items-center justify-center transition-transform duration-300 group-hover:-rotate-6">${icon('stall', 'w-[22px] h-[22px]')}</span>
@@ -36,7 +36,6 @@ export function mountHeader(parent: HTMLElement, store: AppStore, { onOpenFair }
           <span>יריד חדש</span>
         </button>
       </div>
-      <div class="awning-edge absolute inset-x-0 top-full pointer-events-none" aria-hidden="true"></div>
     </header>`);
   parent.append(el);
 

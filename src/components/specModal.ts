@@ -1,6 +1,6 @@
 import { CLOSE_ICON, esc, html } from '../lib/dom';
 import type { StallSpec } from '../types';
-import { busy, modalShell, readSize, sizeFieldsHTML, writeSize } from './ui';
+import { busy, focusOnDesktop, modalShell, readSize, sizeFieldsHTML, writeSize } from './ui';
 
 export interface SpecRequest {
   title: string;
@@ -21,9 +21,9 @@ export interface SpecModal {
 /** Asks for the stall a business brings to one fair (size, power) and, when applying, a note to the organizer. */
 export function mountSpecModal(parent: HTMLElement): SpecModal {
   const el = html(`
-    <div class="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:gutter sm:py-6" hidden>
-      <form class="w-full sm:max-w-md bg-white rounded-t-4xl sm:rounded-3xl shadow-pop p-5 sm:p-7 flex flex-col gap-5" role="dialog" aria-modal="true" aria-labelledby="spec-title" novalidate>
-        <div class="flex items-start justify-between gap-3">
+    <div class="overlay z-50 bg-ink/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:gutter sm:py-6" hidden>
+      <form data-sheet class="sheet w-full sm:max-w-md bg-white rounded-t-4xl sm:rounded-3xl shadow-pop p-5 sm:p-7 flex flex-col gap-5" role="dialog" aria-modal="true" aria-labelledby="spec-title" novalidate>
+        <div class="sheet-head flex items-start justify-between gap-3">
           <div class="flex flex-col gap-1">
             <h3 id="spec-title" data-title class="font-display font-normal text-2xl"></h3>
             <p data-subtitle class="text-sm text-ink-muted"></p>
@@ -67,14 +67,15 @@ export function mountSpecModal(parent: HTMLElement): SpecModal {
       note.value = req.note ?? '';
       error.hidden = true;
       shell.show();
-      q<HTMLInputElement>('#spec-w').focus();
+      focusOnDesktop(q<HTMLInputElement>('#spec-w'));
     },
     close() {
-      el.hidden = true;
-      current = undefined;
+      shell.close();
     },
   };
-  const shell = modalShell(el, modal.close);
+  const shell = modalShell(el, () => {
+    current = undefined;
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

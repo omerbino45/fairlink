@@ -119,39 +119,32 @@
     );
   }
 
-  /* Awning valance: orange and white stripes with a scalloped bottom edge, one scallop per stripe.
-     --stripe sets the stripe width; the band is ~0.9 of it tall. */
-  .awning-edge {
-    --stripe: 26px;
-    --band: calc(var(--stripe) * 0.42);
-    height: calc(var(--band) + var(--stripe) / 2);
-    background: repeating-linear-gradient(
-      90deg,
-      theme('colors.accent.bright') 0 var(--stripe),
-      #fff var(--stripe) calc(var(--stripe) * 2)
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) top / 100% var(--band) no-repeat,
-      radial-gradient(circle closest-side, #000 98%, transparent) 0 calc(var(--band) - var(--stripe) / 2) / var(--stripe) var(--stripe) repeat-x;
-    mask:
-      linear-gradient(#000 0 0) top / 100% var(--band) no-repeat,
-      radial-gradient(circle closest-side, #000 98%, transparent) 0 calc(var(--band) - var(--stripe) / 2) / var(--stripe) var(--stripe) repeat-x;
-    filter: drop-shadow(0 2px 1px rgb(120 53 15 / 0.18));
+  /* ---------- Dialogs ---------- */
+  /* Page behind an open dialog stays still */
+  html.modal-open,
+  html.modal-open body {
+    overflow: hidden;
   }
-  .awning-edge-sm {
-    --stripe: 18px;
+  /* Full-screen backdrop; scrolls itself if the dialog is taller than the screen */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
-  /* Valance hanging over the top of a card or panel */
-  .awning-top {
-    @apply relative;
+  /* Dialog panel: never taller than the visible screen (dvh follows the phone's address bar), scrolls inside */
+  .sheet {
+    max-height: 92vh;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .awning-top > .awning-edge {
-    @apply absolute inset-x-0 top-0 z-[1] pointer-events-none;
-  }
-
-  /* String of pennant flags */
-  .bunting {
-    @apply block w-full h-9 text-accent-bright;
+  /* Title row with the close button stays in view while the dialog scrolls */
+  .sheet-head {
+    @apply sticky top-0 z-10 bg-white -mx-5 px-5 -mt-5 pt-5 pb-3 sm:-mx-7 sm:px-7 sm:-mt-7 sm:pt-7;
   }
 
   /* ---------- Buttons: one shape, three tones ---------- */

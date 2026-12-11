@@ -21,7 +21,7 @@ import type { AppState, Fair, Filters } from '../types';
 import { businessCardHTML } from './businessCard';
 import { mountFairDashboard } from './fairDashboard';
 import type { ShowToast } from './toast';
-import { attempt, buntingSVG, fairFactsHTML, markTabs, setBadge, tabsHTML, waitsOn } from './ui';
+import { attempt, fairFactsHTML, markTabs, setBadge, tabsHTML, waitsOn } from './ui';
 
 interface ProducerViewOptions {
   toast: ShowToast;
@@ -41,7 +41,6 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
     <div>
       <section class="wrap pt-8 sm:pt-12 lg:pt-14 pb-14 lg:pb-20 grid gap-10 lg:gap-14 lg:grid-cols-12 lg:items-center">
         <div class="lg:col-span-6 flex flex-col gap-6">
-          <div class="enter -mb-2 max-w-md opacity-90">${buntingSVG(10)}</div>
           <span class="eyebrow enter">למפיקי ירידים ופופ-אפים</span>
           <h1 class="enter text-[2.5rem] leading-[1.08] sm:text-6xl sm:leading-[1.04] xl:text-7xl xl:leading-[1.02]">דוכנים ליריד הבא שלך, עם תמונות אמיתיות מהשטח</h1>
           <p class="enter-2 text-ink-soft text-lg sm:text-xl max-w-xl leading-relaxed">פותחים יריד, מזמינים דוכנים מהקטלוג, ומנהלים במקום אחד מי אושר ומי שילם.</p>
@@ -76,8 +75,7 @@ export function mountProducerView(parent: HTMLElement, store: AppStore, { toast,
         </div>
       </section>
 
-      <section id="producer-panel" class="bg-white border-b border-line scroll-mt-24 awning-top">
-        <div class="awning-edge" aria-hidden="true"></div>
+      <section id="producer-panel" class="bg-white border-y border-line scroll-mt-24">
         <div class="wrap py-12 sm:py-16 flex flex-col gap-8">
           <div data-tabs>${tabsHTML('אזור המפיק', TABS)}</div>
 

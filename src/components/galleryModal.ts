@@ -2,7 +2,7 @@ import { CLOSE_ICON, esc, html } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { findBusiness, type AppStore } from '../state/appStore';
 import type { Business } from '../types';
-import { businessCategories, modalShell, productPriceText, sizeText } from './ui';
+import { businessCategories, focusOnDesktop, modalShell, productPriceText, sizeText } from './ui';
 
 export interface Gallery {
   open(businessId: number, photoIndex?: number): void;
@@ -12,8 +12,8 @@ export interface Gallery {
 /** Full-size photo viewer for one stall, with next/previous and thumbnails. */
 export function mountGallery(parent: HTMLElement, store: AppStore): Gallery {
   const el = html(`
-    <div class="fixed inset-0 z-50 bg-ink/85 backdrop-blur-sm flex items-center justify-center gutter py-6" hidden>
-      <div class="w-full max-w-4xl rounded-3xl overflow-hidden shadow-pop bg-ink text-paper" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
+    <div class="overlay z-50 bg-ink/85 backdrop-blur-sm flex justify-center gutter py-6" hidden>
+      <div class="my-auto w-full max-w-4xl rounded-3xl overflow-hidden shadow-pop bg-ink text-paper" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
         <div class="flex items-center justify-between gap-3 ps-5 pe-2 py-2">
           <div class="flex items-center gap-3 min-w-0">
             <h3 id="gallery-title" data-title class="font-semibold text-base text-paper truncate"></h3>
@@ -77,18 +77,36 @@ export function mountGallery(parent: HTMLElement, store: AppStore): Gallery {
       q('[data-meta]').innerHTML = `${esc(business.city || business.region)} · ${esc(businessCategories(business).join(', '))} · דוכן ${sizeText(business.widthCm, business.depthCm)} · ${productPriceText(business)}`;
       render();
       shell.show();
-      closeBtn.focus();
+      focusOnDesktop(closeBtn);
     },
     close() {
-      el.hidden = true;
-      business = undefined;
-      returnFocus?.focus();
+      shell.close();
     },
   };
-  const shell = modalShell(el, gallery.close);
+  const shell = modalShell(el, () => {
+    business = undefined;
+    if (returnFocus) focusOnDesktop(returnFocus);
+  });
 
   closeBtn.addEventListener('click', gallery.close);
   prev.addEventListener('click', () => step(-1));
+  // Swipe between photos on touch screens (RTL: finger to the right shows the next photo)
+  let touchX: number | null = null;
+  let touchY = 0;
+  const stage = img.parentElement!;
+  stage.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    touchX = e.touches.length === 1 && t ? t.clientX : null;
+    touchY = e.touches[0]?.clientY ?? 0;
+  }, { passive: true });
+  stage.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    if (touchX === null || !t) return;
+    const dx = t.clientX - touchX;
+    const dy = t.clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1);
+  });
   next.addEventListener('click', () => step(1));
   thumbs.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-thumb]');

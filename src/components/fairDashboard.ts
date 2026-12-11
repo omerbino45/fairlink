@@ -102,7 +102,6 @@ export function mountFairDashboard(root: HTMLElement, store: AppStore, { toast, 
         <div class="grid gap-6 lg:grid-cols-12 lg:items-start">
           <div class="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-24">
             <div class="rounded-3xl bg-primary text-paper overflow-hidden flex flex-col">
-              <div class="awning-edge" aria-hidden="true"></div>
               ${fair.coverPhoto ? `<img src="${esc(fair.coverPhoto)}" alt="" class="w-full aspect-[16/7] object-cover">` : ''}
               <div class="p-6 flex flex-col gap-4">
               <div class="flex items-start justify-between gap-3">

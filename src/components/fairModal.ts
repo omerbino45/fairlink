@@ -8,7 +8,7 @@ import { isValidLink, missingFairFields } from '../lib/validation';
 import { setProducerTab, type AppStore } from '../state/appStore';
 import type { Fair, FairDraft } from '../types';
 import type { ShowToast } from './toast';
-import { busy, cityFieldHTML, modalShell, readCity, wireCityField, writeCity } from './ui';
+import { busy, cityFieldHTML, focusOnDesktop, modalShell, readCity, wireCityField, writeCity } from './ui';
 
 export interface FairModal {
   /** Opens the form empty, or filled for editing one of the user's fairs. */
@@ -24,11 +24,10 @@ const pill =
 /** Form for opening a new fair or editing one: saves it to the database and opens its dashboard. */
 export function mountFairModal(parent: HTMLElement, store: AppStore, toast: ShowToast): FairModal {
   const el = html(`
-    <div class="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:gutter sm:py-6" hidden>
-      <form class="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-white rounded-t-4xl sm:rounded-3xl shadow-pop flex flex-col" role="dialog" aria-modal="true" aria-labelledby="fair-title" novalidate>
-        <div class="awning-edge shrink-0" aria-hidden="true"></div>
+    <div class="overlay z-50 bg-ink/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:gutter sm:py-6" hidden>
+      <form data-sheet class="sheet w-full sm:max-w-2xl bg-white rounded-t-4xl sm:rounded-3xl shadow-pop flex flex-col" role="dialog" aria-modal="true" aria-labelledby="fair-title" novalidate>
         <div class="p-5 sm:p-7 flex flex-col gap-5">
-        <div class="flex items-start justify-between gap-3">
+        <div class="sheet-head flex items-start justify-between gap-3">
           <div class="flex flex-col gap-1">
             <h3 id="fair-title" data-heading class="font-display font-normal text-2xl"></h3>
             <p data-sub class="text-sm text-ink-muted"></p>
@@ -229,14 +228,15 @@ export function mountFairModal(parent: HTMLElement, store: AppStore, toast: Show
       editing = fair;
       fill(fair);
       shell.show();
-      $('fair-name').focus();
+      focusOnDesktop($('fair-name'));
     },
     close() {
-      el.hidden = true;
-      editing = undefined;
+      shell.close();
     },
   };
-  const shell = modalShell(el, modal.close);
+  const shell = modalShell(el, () => {
+    editing = undefined;
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
