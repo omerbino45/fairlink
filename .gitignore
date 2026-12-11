@@ -5,3 +5,6 @@ dist/
 *.log
 .env*
 !.env.example
+.ruv-swarm/
+.claude/settings.local.json
+.cloudflare/

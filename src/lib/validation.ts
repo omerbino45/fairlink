@@ -1,43 +1,42 @@
-import { CATEGORY_EMOJI, CATEGORY_TINT, MAX_PHOTOS } from '../data/constants';
-import type { FairDraft, Vendor, VendorDraft } from '../types';
-import { normalizePhone } from './whatsapp';
+import type { BusinessDraft, FairDraft } from '../types';
 
-/** Names of the required vendor fields that are still empty, in form order. */
-export function missingVendorFields(draft: VendorDraft): string[] {
+/** Names of the required stall profile fields that are still empty or wrong, in form order. */
+export function missingBusinessFields(d: BusinessDraft): string[] {
   const missing: string[] = [];
-  if (!draft.name.trim()) missing.push('שם העסק');
-  if (!draft.table.trim()) missing.push('מפרט שולחן');
-  if (!draft.desc.trim()) missing.push('תיאור הדוכן');
-  if (draft.photos.length === 0) missing.push('לפחות תמונה אחת');
+  if (!d.name.trim()) missing.push('שם העסק');
+  if (d.categories.length === 0 && !d.categoryOther.trim()) missing.push('קטגוריה');
+  if (!d.description.trim()) missing.push('תיאור הדוכן');
+  if (!(d.priceMin >= 0) || !(d.priceMax >= 0) || Number.isNaN(d.priceMin) || Number.isNaN(d.priceMax)) missing.push('טווח מחירים');
+  else if (d.priceMax < d.priceMin) missing.push('מחיר מקסימום לא קטן מהמינימום');
+  if (!(d.widthCm >= 20) || !(d.depthCm >= 20)) missing.push('גודל הדוכן');
+  if (d.photoCount === 0) missing.push('לפחות תמונה אחת');
   return missing;
 }
 
-/** Names of the required fair fields that are still empty. */
-export function missingFairFields(draft: FairDraft): string[] {
+/** Names of the required fair fields that are still empty or wrong. */
+export function missingFairFields(d: FairDraft): string[] {
   const missing: string[] = [];
-  if (!draft.title.trim()) missing.push('שם היריד');
-  if (!draft.when.trim()) missing.push('תאריך ושעות');
+  if (!d.title.trim()) missing.push('שם היריד');
+  if (!d.address.trim()) missing.push('כתובת');
+  if (!d.startDate) missing.push('תאריך');
+  if (!d.startTime) missing.push('שעת פתיחה');
+  if (d.endDate && d.startDate && d.endDate < d.startDate) missing.push('תאריך סיום אחרי ההתחלה');
+  if (d.endTime && d.startTime && d.endTime <= d.startTime) missing.push('שעת סיום אחרי הפתיחה');
   return missing;
 }
 
-/** Turns a completed sign-up form into a new stall. */
-export function vendorFromDraft(draft: VendorDraft, id: number): Vendor {
-  return {
-    id,
-    name: draft.name.trim(),
-    category: draft.category,
-    city: draft.city.trim() || draft.region.split(' ')[0] || draft.region,
-    region: draft.region,
-    rating: null,
-    reviews: 0,
-    emoji: CATEGORY_EMOJI[draft.category],
-    tint: CATEGORY_TINT[draft.category],
-    price: draft.price,
-    power: draft.power,
-    table: draft.table.trim(),
-    desc: draft.desc.trim(),
-    phone: normalizePhone(draft.phone),
-    photos: draft.photos.slice(0, MAX_PHOTOS),
-    isNew: true,
-  };
+/** Accepts an http(s) link or nothing. */
+export function isValidLink(value: string): boolean {
+  if (!value.trim()) return true;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** "2 מ'" / "1.5 מ'" / "80 ס״מ" */
+export function formatCm(cm: number): string {
+  return cm >= 100 ? `${Number((cm / 100).toFixed(2))} מ'` : `${cm} ס״מ`;
 }
