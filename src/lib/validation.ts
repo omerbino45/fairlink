@@ -25,12 +25,12 @@ export function missingFairFields(d: FairDraft): string[] {
   return missing;
 }
 
-/** Accepts an http(s) link or nothing. */
+/** Accepts a secure (https) link or nothing. */
 export function isValidLink(value: string): boolean {
   if (!value.trim()) return true;
   try {
     const url = new URL(value.trim());
-    return url.protocol === 'https:' || url.protocol === 'http:';
+    return url.protocol === 'https:';
   } catch {
     return false;
   }

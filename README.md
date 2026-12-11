@@ -37,6 +37,7 @@ npm run dev
 | `npm run preview` | הרצת הגרסה הבנויה מקומית |
 | `npm run typecheck` | בדיקת טיפוסים בלבד |
 | `npm test` | הרצת הבדיקות |
+| `npm run test:e2e` | בדיקות קצה-לקצה (Playwright) של כל הפעולות ב-`docs/user-actions.md`, בטלפון ובמחשב. רצות מול שרת הפיתוח וה-Supabase האמיתי, יוצרות נתונים בשם `E2E-…` ומוחקות אותם בסוף. צריך `SUPABASE_ACCESS_TOKEN` ב-`.env.local` |
 
 ## מבנה הפרויקט
 

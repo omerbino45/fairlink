@@ -105,6 +105,7 @@ describe('links and phones', () => {
     expect(isValidLink('')).toBe(true);
     expect(isValidLink('https://www.bitpay.co.il/x')).toBe(true);
     expect(isValidLink('javascript:alert(1)')).toBe(false);
+    expect(isValidLink('http://pay.example')).toBe(false); // payment links must be secure, as the forms say
   });
   it('normalizes Israeli numbers to 972', () => {
     expect(normalizePhone('050-123 4567')).toBe('972501234567');
