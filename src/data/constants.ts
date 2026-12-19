@@ -1,4 +1,4 @@
-/** Fixed lists the whole app shares: regions, categories and days. */
+/** Fixed lists the whole app shares. */
 import { CITIES_BY_REGION } from './cities';
 
 export const REGIONS = ['תל אביב והמרכז', 'השרון', 'ירושלים והסביבה', 'חיפה והצפון', 'הדרום', 'יהודה ושומרון'] as const;
@@ -20,24 +20,13 @@ export type Category = (typeof CATEGORIES)[number];
 /** Most categories a stall can pick from the list (plus an optional free "other"). */
 export const MAX_CATEGORIES = 3;
 
-export const DAYS = [
-  { id: 'sun', label: 'ראשון', short: "א'" },
-  { id: 'mon', label: 'שני', short: "ב'" },
-  { id: 'tue', label: 'שלישי', short: "ג'" },
-  { id: 'wed', label: 'רביעי', short: "ד'" },
-  { id: 'thu', label: 'חמישי', short: "ה'" },
-  { id: 'fri', label: 'שישי', short: "ו'" },
-  { id: 'sat', label: 'שבת', short: "ש'" },
-] as const;
-export type DayKey = (typeof DAYS)[number]['id'];
+/** In audience lists: stalls that wrote a category of their own. */
+export const OTHER_CATEGORY = 'אחר';
 
-export function dayLabel(id: DayKey): string {
-  return DAYS.find((d) => d.id === id)?.label ?? '';
-}
+export const WEEKDAY_OPTIONS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'] as const;
 
-export function isDayKey(value: string): value is DayKey {
-  return DAYS.some((d) => d.id === value);
-}
+/** The highest price, in shekels, that anybody types on purpose. */
+export const MAX_PRICE = 1_000_000;
 
 /** Most photos a single stall can show. */
 export const MAX_PHOTOS = 8;

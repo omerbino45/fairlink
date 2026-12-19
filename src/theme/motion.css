@@ -1,0 +1,149 @@
+/*
+ * Everything that moves. Quiet on purpose: motion here only answers a press, shows where a panel came from,
+ * or marks what just changed. Screens, lists and tabs appear at once.
+ * Curves and durations are in tokens.css. src/ui/motion.ts adds [data-leaving] while an element is on its way out.
+ */
+
+/* ------------------------------------------------------------ pressing */
+.btn {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) ease,
+    border-color var(--dur-press) ease,
+    opacity var(--dur-quick) ease;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.pill,
+.choice {
+  transition:
+    background-color var(--dur-press) ease,
+    border-color var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+/* ------------------------------------------------------------ sheets: up from the bottom edge, and back down */
+.sheet {
+  transition:
+    transform var(--dur-sheet) var(--ease-drawer),
+    opacity var(--dur-medium) var(--ease-out);
+}
+.sheet-dim {
+  transition: opacity var(--dur-medium) var(--ease-out);
+}
+.sheet-back[data-leaving] > * {
+  transition-duration: var(--dur-medium);
+}
+.sheet-back[data-leaving] > .sheet {
+  transform: translateY(100%);
+}
+.sheet-back[data-leaving] > .sheet-dim {
+  opacity: 0;
+}
+/* Under the finger nothing may lag behind it */
+.sheet-back.is-held > * {
+  transition: none;
+}
+@starting-style {
+  .sheet {
+    transform: translateY(100%);
+  }
+  .sheet-dim {
+    opacity: 0;
+  }
+}
+/* Centred on a wide screen, where there is no edge to come from */
+@media (min-width: 40rem) {
+  .sheet {
+    transition-duration: var(--dur-medium);
+    transition-timing-function: var(--ease-out);
+  }
+  .sheet-back[data-leaving] > .sheet {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  @starting-style {
+    .sheet {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+}
+
+/* ------------------------------------------------------------ short messages, pictures, conversation */
+.toast {
+  transition:
+    transform var(--dur-medium) var(--ease-out),
+    opacity var(--dur-medium) ease;
+}
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(50%);
+  transition-duration: var(--dur-quick);
+}
+.gallery {
+  transition: opacity var(--dur-quick) ease;
+}
+.gallery[data-leaving] {
+  opacity: 0;
+}
+/* Only a message that has just arrived, never the history */
+.is-fresh {
+  transition:
+    transform var(--dur-medium) var(--ease-out),
+    opacity var(--dur-medium) ease;
+}
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(50%);
+  }
+  .gallery {
+    opacity: 0;
+  }
+  .is-fresh {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* ------------------------------------------------------------ waiting */
+.spinner {
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------ people who asked for less motion get short fades, and nothing travels */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .sheet {
+    transition: opacity var(--dur-quick) ease;
+  }
+  .sheet-back[data-leaving] > .sheet {
+    opacity: 0;
+    transform: none;
+  }
+  .toast[data-leaving] {
+    transform: none;
+  }
+  .spinner {
+    animation-duration: 2s;
+  }
+  @starting-style {
+    .sheet {
+      opacity: 0;
+      transform: none;
+    }
+    .toast,
+    .is-fresh {
+      transform: none;
+    }
+  }
+}

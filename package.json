@@ -1,7 +1,7 @@
 {
   "name": "fairlink",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "FairLink – חיבור ישיר בין מפיקי ירידים לבעלי דוכנים",
   "type": "module",
   "scripts": {
@@ -11,12 +11,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:db": "vitest run -c vitest.db.config.ts",
+    "test:e2e": "playwright test",
+    "db:start": "supabase start -x studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta && node scripts/local-env.mjs",
+    "db:reset": "supabase db reset",
+    "db:stop": "supabase stop"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "autoprefixer": "10.4.21",
     "postcss": "8.5.6",
+    "supabase": "^3.7.0",
     "tailwindcss": "3.4.17",
     "typescript": "5.8.3",
     "vite": "6.3.5",

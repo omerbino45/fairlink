@@ -26,6 +26,8 @@ export function resizeImage(file: File, maxSide = PHOTO_MAX_SIDE): Promise<strin
         reject(new Error('Canvas is not available'));
         return;
       }
+      ctx.fillStyle = 'white'; // JPEG has no transparency, and a transparent logo would turn black
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       resolve(canvas.toDataURL('image/jpeg', 0.78));
     };

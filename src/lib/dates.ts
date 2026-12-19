@@ -1,95 +1,56 @@
-import type { DayKey } from '../data/constants';
+import { ltr } from './text';
 
-/** Fairs happen in Israel: every date is read and written in Israel time. */
+/** Fairs happen in Israel. Days are plain "2027-01-08" strings and hours plain "10:00" strings, so no time-zone maths. */
 export const TZ = 'Asia/Jerusalem';
 
-const weekdayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: TZ });
-const dateFmt = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
-const shortDateFmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', timeZone: TZ });
-const timeFmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
+const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const hm = new Intl.DateTimeFormat('he-IL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'] as const;
 
-const WEEKDAYS: Record<string, DayKey> = { Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' };
+export const today = (now = new Date()): string => ymd.format(now);
 
-/** Day of the week in Israel time. */
-export function dayKeyOf(iso: string): DayKey {
-  return WEEKDAYS[weekdayFmt.format(new Date(iso))] ?? 'sun';
+const utc = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** 0 = Sunday */
+export const weekday = (day: string): number => utc(day).getUTCDay();
+
+/** "8.1", with the year when it is not this year or the next few months: "8.1.2026" */
+export function shortDay(day: string, now = today()): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const months = (y! - Number(now.slice(0, 4))) * 12 + m! - Number(now.slice(5, 7));
+  return months < -1 || months > 10 ? `${d}.${m}.${y}` : `${d}.${m}`;
 }
 
-const ymdFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-
-/** "2026-12-18" (Israel date) of an ISO timestamp. */
-export function israelDate(iso: string): string {
-  return ymdFmt.format(new Date(iso));
+/** "שישי 8.1" or "שישי 8.1 עד שבת 9.1" */
+export function dayText(start: string | null, end: string | null, now = today()): string {
+  if (!start) return 'עוד אין תאריך';
+  const one = (d: string) => `${WEEKDAYS[weekday(d)]} ${shortDay(d, now)}`;
+  return end && end > start ? `${one(start)} עד ${one(end)}` : one(start);
 }
 
-/** "10:00" (Israel time) of an ISO timestamp. */
-export function israelTime(iso: string): string {
-  return timeFmt.format(new Date(iso));
+const hour = (t: string) => t.slice(0, 5);
+/** "10:00–16:00", "10:00" or "" */
+export function hoursText(start: string | null, end: string | null): string {
+  if (!start) return end ? `עד ${hour(end)}` : '';
+  return end ? ltr(`${hour(start)}–${hour(end)}`) : hour(start);
 }
 
-/** True when the fair ends on a later Israel date than it starts. */
-export function isMultiDay(startIso: string, endIso: string | null): boolean {
-  return !!endIso && israelDate(endIso) > israelDate(startIso);
+/** Every weekday (0–6) a fair is open on. */
+export function weekdaysOf(start: string, end: string | null): number[] {
+  const days = new Set<number>();
+  const last = utc(end ?? start).getTime();
+  for (let t = utc(start).getTime(); t <= last && days.size < 7; t += 86_400_000) days.add(new Date(t).getUTCDay());
+  return [...days];
 }
 
-/** Every day of the week the fair is open on (one entry per date, at most 7). */
-export function fairDays(startIso: string, endIso: string | null): DayKey[] {
-  const days: DayKey[] = [];
-  const end = new Date(endIso ?? startIso).getTime();
-  for (let t = new Date(startIso).getTime(); t <= end + 3600 * 1000 && days.length < 7; t += 24 * 3600 * 1000) {
-    const d = dayKeyOf(new Date(t).toISOString());
-    if (!days.includes(d)) days.push(d);
-  }
-  return days;
+/** "עכשיו", "לפני 5 דקות", "14:30", "אתמול", "8.1" */
+export function ago(iso: string, now = new Date()): string {
+  const then = new Date(iso);
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return 'עכשיו';
+  if (minutes < 60) return minutes === 1 ? 'לפני דקה' : `לפני ${minutes} דקות`;
+  if (today(then) === today(now)) return hm.format(then);
+  if (today(then) === today(new Date(now.getTime() - 86_400_000))) return 'אתמול';
+  return shortDay(today(then), today(now));
 }
-
-/** "יום שישי, 12 בדצמבר" or, for several days, "12.12–14.12" */
-export function formatFairDates(startIso: string, endIso: string | null): string {
-  return isMultiDay(startIso, endIso) ? `${formatShortDate(startIso)}–${formatShortDate(endIso!)}` : formatDate(startIso);
-}
-
-/** "יום שישי, 12 בדצמבר" */
-export function formatDate(iso: string): string {
-  return dateFmt.format(new Date(iso));
-}
-
-/** "12.12" */
-export function formatShortDate(iso: string): string {
-  return shortDateFmt.format(new Date(iso)).replace('/', '.');
-}
-
-/** Daily hours, "10:00–16:00" (or just the opening time) */
-export function formatHours(startIso: string, endIso: string | null): string {
-  const start = israelTime(startIso);
-  return endIso ? `${start}–${israelTime(endIso)}` : start;
-}
-
-/** Offset of Israel time from UTC on a given date, in minutes (120 in winter, 180 in summer). */
-function israelOffsetMinutes(utcGuess: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: TZ,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).formatToParts(utcGuess);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
-  return Math.round((asUtc - utcGuess.getTime()) / 60000);
-}
-
-/** "2026-12-18" + "10:00" in Israel time -> ISO timestamp in UTC. */
-export function israelToIso(date: string, time: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const [hh, mm] = time.split(':').map(Number);
-  const naive = Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
-  const offset = israelOffsetMinutes(new Date(naive));
-  return new Date(naive - offset * 60000).toISOString();
-}
-
-/** True when the fair has not ended yet. */
-export function isUpcoming(startIso: string, endIso: string | null, now = new Date()): boolean {
-  return new Date(endIso ?? startIso).getTime() >= now.getTime() - 6 * 3600 * 1000;
-}
+export const clock = (iso: string): string => hm.format(new Date(iso));

@@ -1,0 +1,88 @@
+/*
+ * The look of FairLink, part 1 of 3: every raw colour, font, radius, shadow, curve and duration.
+ * A new design starts here. Nothing outside src/theme/ may name a colour, a font or a shadow
+ * (Tailwind has those utilities switched off, and src/theme/theme.test.ts checks it).
+ */
+@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&family=Suez+One&display=swap');
+
+:root {
+  --font-body: 'Assistant', system-ui, sans-serif;
+  --font-display: 'Suez One', 'Assistant', Georgia, serif;
+
+  /* surfaces */
+  --ground: #fbf6ee;
+  --surface: #ffffff;
+  --sunken: #f3eadb;
+  --overlay: rgb(28 25 23 / 0.55);
+
+  /* text */
+  --text: #1c1917;
+  --text-soft: #44403c;
+  --text-muted: #6b635b;
+
+  /* lines */
+  --line: #eadfcf;
+  --line-strong: #d6c7b0;
+
+  /* the main action */
+  --main: #c2410c;
+  --main-strong: #9a3412;
+  --main-soft: #fdebdc;
+  --on-main: #ffffff;
+
+  /* confirmed, paid, approved */
+  --ok: #1f6b45;
+  --ok-strong: #17553a;
+  --ok-soft: #e3f2e9;
+  --on-ok: #ffffff;
+
+  /* waiting for you, changes */
+  --warn-text: #6b4a06;
+  --warn-soft: #fdf1d6;
+
+  /* destructive */
+  --danger: #a3260f;
+
+  /* strong neutral (dark button, chosen pill) */
+  --strong: #1c1917;
+  --on-strong: #fbf6ee;
+
+  /* the side the user is on; the producer's side overrides it below */
+  --role: var(--main);
+  --role-soft: var(--main-soft);
+
+  /* stall types on the map, in the order the producer listed them */
+  --tone-1: #f2b33d;
+  --on-tone-1: #1c1917;
+  --tone-2: #c2410c;
+  --on-tone-2: #ffffff;
+  --tone-3: #1f4d3a;
+  --on-tone-3: #ffffff;
+  --tone-4: #35618e;
+  --on-tone-4: #ffffff;
+  --tone-5: #8b6bb1;
+  --on-tone-5: #ffffff;
+
+  --radius-s: 0.625rem;
+  --radius-m: 0.875rem;
+  --radius-l: 1.25rem;
+  --radius-sheet: 1.75rem;
+  --radius-round: 999px;
+
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.05);
+  --shadow-pop: 0 20px 60px rgb(28 25 23 / 0.28);
+  --shadow-lift: 0 8px 24px rgb(28 25 23 / 0.14);
+
+  /* motion (see motion.css) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 140ms;
+  --dur-quick: 180ms;
+  --dur-medium: 260ms;
+  --dur-sheet: 420ms;
+}
+
+[data-role='producer'] {
+  --role: #1f4d3a;
+  --role-soft: #e3efe8;
+}
