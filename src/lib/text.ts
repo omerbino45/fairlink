@@ -4,12 +4,12 @@
 export const ltr = (text: string): string => (text ? `\u2066${text.replace(/–/g, '\u2060–\u2060')}\u2069` : ''); // \u2060: "10:00–16:00" is never split between two lines
 /**
  * Isolates a piece of text from the text around it. Anything with Hebrew, or built from isolated pieces, reads
- * right-to-left even when it starts with a Latin letter ("M · ביתן"); the rest follows its own first letter.
+ * right-to-left even when it starts with a Latin letter ("M, 2×2.5 מ'"); the rest follows its own first letter.
  */
 export const iso = (text: string): string => (text ? `${/[\u0590-\u05ff\u2066-\u2069]/.test(text) ? '\u2067' : '\u2068'}${text}\u2069` : '');
-/** Joins the parts that exist: "שישי 8.1 · 10:00–16:00 · חיפה" */
-export const dots = (...parts: (string | null | undefined | false)[]): string =>
-  parts.filter((p): p is string => !!p).map(iso).join(' · ');
+/** Joins the parts that exist: "שישי 8.1, 10:00–16:00, חיפה" */
+export const listed = (...parts: (string | null | undefined | false)[]): string =>
+  parts.filter((p): p is string => !!p).map(iso).join(', ');
 
 export const shekels = (amount: number): string => (amount === 0 ? 'חינם' : `${ltr(amount.toLocaleString('en-US'))} ₪`);
 

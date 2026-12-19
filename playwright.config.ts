@@ -28,7 +28,8 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] }, grepInvert: /@wide/ },
     // Safari's engine on the narrowest common screen: the layout and what is dragged
     { name: 'iphone', use: { ...devices['iPhone SE'] }, ...only(/@layout|@touch/, /@wide/) },
-    { name: 'ipad', use: { ...devices['iPad (gen 7)'] }, ...only(/@layout|@touch|@wide/, /@phone/) },
+    { name: 'ipad', timeout: 120_000, // long stories with three windows run about four times slower in Playwright's iPad Safari
+     use: { ...devices['iPad (gen 7)'] }, ...only(/@layout|@touch|@wide/, /@phone/) },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } }, ...only(/@layout|@main|@wide/, /@touch/) },
   ],
   webServer: { command: 'npx vite --port 5180 --strictPort', url: 'http://localhost:5180', reuseExistingServer: true },

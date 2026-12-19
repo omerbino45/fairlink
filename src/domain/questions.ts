@@ -36,7 +36,7 @@ export interface SummaryLine {
   counts: { value: string; n: number }[];
 }
 
-/** "צריכים חשמל? כן 12 · לא 3". Free text is not counted. */
+/** "צריכים חשמל? כן 12, לא 3". Free text is not counted. */
 export function summarize(questions: readonly Question[], answers: readonly (readonly Answer[])[]): SummaryLine[] {
   return questions
     .filter((q) => q.type !== 'text')

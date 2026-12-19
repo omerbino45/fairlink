@@ -3,7 +3,9 @@
  * These rules are what protects people's phones and payments, whatever the screens do.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { CATEGORIES, MAX_CATEGORIES, MAX_VISITORS } from '../../src/data/constants';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const env = Object.fromEntries(
@@ -62,7 +64,7 @@ beforeAll(async () => {
       start_time: '10:00', end_time: '16:00', blocks: [{ id: 'm', type: 'map' }],
       questions: [
         { id: 'q1', text: 'מה מוכרים?', type: 'text', required: true, categories: [] },
-        { id: 'q2', text: 'מתלים?', type: 'text', required: true, categories: ["אופנה וינטג'"] },
+        { id: 'q2', text: 'מתלים?', type: 'text', required: true, categories: ['ביגוד והנעלה'] },
       ],
     }).select().single(),
   );
@@ -298,6 +300,18 @@ describe('what a stall or a producer could try by hand', () => {
     expect(f.published_at).toBeNull();
   });
 
+  it('keeps the limits the app shows: categories of a stall and of a fair, and expected visitors', async () => {
+    const mine = (categories: readonly string[]) => asker.from('stalls').update({ categories: [...categories] }).eq('id', askerId).select();
+    await ok(mine(CATEGORIES.slice(0, MAX_CATEGORIES)));
+    expect(await refused(mine(CATEGORIES.slice(0, MAX_CATEGORIES + 1)))).toMatch(/violates check/);
+    await ok(mine(['תכשיטים']));
+    const f = await ok(maker.from('fairs').insert({ producer_id: makerId, title: 'הכול', categories: [...CATEGORIES, 'אחר'], visitors: 2000 }).select().single());
+    expect([f.categories.length, f.visitors]).toEqual([CATEGORIES.length + 1, 2000]);
+    const expects = (visitors: number | null) => maker.from('fairs').update({ visitors }).eq('id', f.id).select().single();
+    for (const visitors of [null, 1, MAX_VISITORS]) expect((await ok(expects(visitors))).visitors).toBe(visitors);
+    for (const visitors of [0, -5, MAX_VISITORS + 1]) expect(await refused(expects(visitors))).toMatch(/violates check/);
+  });
+
   it('the same first save twice makes one draft', async () => {
     const key = crypto.randomUUID();
     const save = (title: string) => maker.from('fairs').upsert({ producer_id: makerId, title, client_key: key }, { onConflict: 'client_key' }).select('id').single();
@@ -357,6 +371,52 @@ describe('what a stall or a producer could try by hand', () => {
       await Promise.all([asker.rpc('cancel', { p_id: q.id, p_reason: 'x' }), maker.rpc('assign_spot', { p_fair: g.id, p_spot: 's1', p_id: q.id })]);
       expect(await ok(maker.from('map_assignments').select().eq('fair_id', g.id))).toEqual([]);
     }
+  });
+});
+
+/** The migration itself runs on rows with the old names, and everything is rolled back. */
+describe('from the 9 old categories to the 23 new ones', () => {
+  const OLD = ['תכשיטים', 'אוכל וקינוחים', 'אמנות וקרמיקה', "אופנה וינטג'", 'נרות וטיפוח', 'עור ואקססוריז', 'צמחים ובית', 'ספרים ותקליטים', 'מוצרי מזווה'];
+  const migration = readFileSync('supabase/migrations/20261219210000_categories_and_visitors.sql', 'utf8');
+  const text = (s: string) => `'${s.replaceAll("'", "''")}'`;
+  const after = (setup: string, read: string): any => {
+    const input = `begin; alter table app.fairs drop column visitors;\n${setup}\n${migration}\n${read}\nrollback;`;
+    const out = execFileSync('docker', ['exec', '-i', 'supabase_db_fairlink-v2', 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt'], { input, encoding: 'utf8' });
+    return JSON.parse(out.trim().split('\n').at(-1)!);
+  };
+  const question = (id: string, categories: string[]) => ({ id, text: `שאלה ${id}`, type: 'yesno', options: [], required: true, categories });
+
+  it('renames stalls, fairs, questions and stalls from outside the app, and only to names on the list', () => {
+    const got = after(
+      `insert into app.stalls (name, owner_id, categories, regions) select 'המרה ' || c, null, array[c], '{השרון}' from unnest(array[${OLD.map(text)}]) c;
+       insert into app.stalls (name, owner_id, categories, category_other, regions) values ('המרה שתיים', null, array['מוצרי מזווה', 'אוכל וקינוחים'], 'צעצועים', '{השרון}');
+       update app.fairs set categories = array[${OLD.map(text)}], questions = ${text(JSON.stringify([question('a', []), question('b', ["אופנה וינטג'", 'אחר'])]))} where id = ${fairId};
+       insert into app.map_assignments (fair_id, spot_id, label, manual) values (${fairId}, 'zz', '99', '{"name":"ידני","category":"אוכל וקינוחים"}'), (${fairId}, 'zy', '98', '{"name":"בלי","category":""}');`,
+      `select jsonb_build_object(
+         'stalls', (select jsonb_agg(categories order by id) from app.stalls where name like 'המרה %'),
+         'other', (select category_other from app.stalls where name = 'המרה שתיים'),
+         'fair', (select jsonb_build_object('categories', categories, 'questions', questions) from app.fairs where id = ${fairId}),
+         'manual', (select jsonb_agg(manual order by spot_id) from app.map_assignments where fair_id = ${fairId} and spot_id in ('zz', 'zy')));`,
+    );
+    const renamed = ['תכשיטים', 'אוכל', 'קרמיקה וכלי אוכל', 'ביגוד והנעלה', 'נרות וריחות', 'תיקים ואקססוריז', 'צמחים ופרחים', 'ספרים ומוזיקה', 'מעדנים ומזווה'];
+    for (const name of renamed) expect(CATEGORIES).toContain(name);
+    expect(got.stalls).toEqual([...renamed.map((c) => [c]), ['מעדנים ומזווה', 'אוכל']]);
+    expect(got.other).toBe('צעצועים');
+    expect(got.fair).toEqual({ categories: renamed, questions: [question('a', []), question('b', ['ביגוד והנעלה', 'אחר'])] });
+    expect(got.manual).toEqual([{ name: 'בלי', category: '' }, { name: 'ידני', category: 'אוכל' }]);
+  });
+
+  it('a stall still sees the questions it saw, and nobody in the fair gets a message about it', () => {
+    const got = after(
+      `insert into app.stalls (name, owner_id, categories, regions) select 'המרה ' || c, null, array[c], '{השרון}' from unnest(array[${OLD.map(text)}]) c;
+       update app.fairs set questions = ${text(JSON.stringify(OLD.map((c, i) => question(String(i), [c]))))} where id = ${fairId};
+       create temp table seen as select s.id, q ->> 'id' as q, app.question_applies(q, s) as yes from app.stalls s, app.fairs f, jsonb_array_elements(f.questions) q where f.id = ${fairId} and s.name like 'המרה %';
+       create temp table said as select count(*) n from app.messages;`,
+      `select jsonb_build_object('yes', (select count(*) from seen where yes), 'messages', (select count(*) from app.messages) - (select n from said),
+         'changed', (select count(*) from seen join app.stalls s using (id), app.fairs f, jsonb_array_elements(f.questions) x
+                     where f.id = ${fairId} and x ->> 'id' = seen.q and app.question_applies(x, s) <> seen.yes));`,
+    );
+    expect(got).toEqual({ yes: OLD.length, messages: 0, changed: 0 });
   });
 });
 

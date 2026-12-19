@@ -13,6 +13,9 @@ type Layer = Pick<Sheet, 'close'>;
 /** Everything that lies over the screen, the top one last: sheets, and the picture viewer. */
 let open: Layer[] = [];
 export const sheetIsOpen = (): boolean => open.length > 0;
+/** A panel is open, or something is being saved. */
+export const inTheMiddle = (): boolean => sheetIsOpen() || !!document.querySelector('[aria-busy=true]');
+export const isTyping = (): boolean => !!document.activeElement?.matches('input:not([type=checkbox]), textarea, select');
 export const closeSheets = (): void => [...open].reverse().forEach((s) => s.close());
 export function closeTopSheet(): boolean {
   const top = open.at(-1);
@@ -62,18 +65,28 @@ export function addLayer(back: HTMLElement, el: HTMLElement, layer: Layer): () =
   };
 }
 
+interface SheetOptions {
+  sub?: string;
+  onClose?: () => void;
+  /** The words of the button that closes it. */
+  close?: string;
+  /** Fills a phone's screen, like a step of its own: a way back with a name, and a button that stays at the bottom. */
+  full?: { back: string; foot: Html };
+}
+
 /** A panel that slides up over the screen. Closes with the button, the dark area, Escape or a pull down. */
-export function openSheet(title: string, body: Html, options: { sub?: string; onClose?: () => void } = {}): Sheet {
+export function openSheet(title: string, body: Html, options: SheetOptions = {}): Sheet {
   clearToast(); // it would lie over the buttons of the sheet
   const back = element(html`
     <div class="sheet-back">
       <div class="sheet-dim"></div>
-      <div class="sheet flex flex-col gap-4" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
-        <div class="sheet-head flex items-start justify-between gap-3">
-          <div><h2 class="title-s">${title}</h2>${options.sub && html`<p class="small muted">${options.sub}</p>`}</div>
-          <button type="button" class="icon-btn" data-sheet-close aria-label="סגירה">${icon('close')}</button>
-        </div>
+      <div class="sheet ${options.full && 'sheet--full'} flex flex-col gap-4" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
+        ${options.full
+          ? html`<div class="flex flex-col gap-2"><button type="button" class="back self-start" data-sheet-close>${icon('chevronRight')}${options.full.back}</button><h2 class="title-l">${title}</h2></div>`
+          : html`<div class="sheet-head"><div class="flex items-start justify-between gap-3"><h2 class="title">${title}</h2><button type="button" class="link link--plain shrink-0 -mt-1.5" data-sheet-close>${options.close ?? 'סגירה'}</button></div>
+              ${options.sub && html`<p class="muted">${options.sub}</p>`}</div>`}
         ${body}
+        ${options.full && html`<div class="sheet-foot">${options.full.foot}</div>`}
       </div>
     </div>`);
   const el = find(back, '.sheet');
@@ -89,7 +102,7 @@ export function openSheet(title: string, body: Html, options: { sub?: string; on
   back.addEventListener('click', (e) => {
     if (e.target === back || e.target === dim || (e.target as Element).closest('[data-sheet-close]')) sheet.close();
   });
-  mountPull(back, el, dim, () => sheet.close());
+  if (!options.full) mountPull(back, el, dim, () => sheet.close());
   const remove = addLayer(back, el, sheet);
   return sheet;
 }
@@ -137,7 +150,7 @@ interface Question {
   title: string;
   text?: string;
   confirm: string;
-  tone?: 'main' | 'ok' | 'danger';
+  tone?: 'main' | 'danger';
   /** Asks for words too. */
   input?: { label: string; required: boolean; placeholder?: string };
   act: (text: string) => Promise<unknown>;

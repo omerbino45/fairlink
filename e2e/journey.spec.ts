@@ -1,6 +1,6 @@
 /** One fair from start to finish, with a real producer and a real stall, each in their own window. */
 import { expect, test } from '@playwright/test';
-import { becomeProducer, becomeStall, cleanUp, daysAhead, person, type Person } from './helpers';
+import { becomeProducer, becomeStall, chooseSizes, cleanUp, daysAhead, person, type Person } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 const SHOTS = process.env.SHOTS;
@@ -27,30 +27,45 @@ test('a producer signs up with the required fields only @main', async ({ browser
 
 test('builds and publishes a fair in four steps @main', async () => {
   const { page } = producer;
-  await page.getByRole('link', { name: '+ יריד חדש' }).click();
+  await page.goto('/my');
+  await page.getByRole('link', { name: 'יריד חדש' }).click();
   await page.getByLabel('שם היריד').fill(fairName);
   await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(20));
   await page.getByLabel('עיר', { exact: true }).fill('חיפה');
-  await expect(page.getByRole('status')).toHaveText('נשמר כטיוטה');
+  await page.getByLabel('כמה מבקרים צפויים?').fill('2.5');
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await expect(page.locator('.toast')).toHaveText('מספר המבקרים הוא מספר שלם, עד מיליון.');
+  await expect(page.getByLabel('כמה מבקרים צפויים?')).toBeFocused();
+  await page.getByLabel('כמה מבקרים צפויים?').fill('2000');
+  await expect(page.locator('[data-note]')).toHaveText('נשמר כטיוטה');
   await expect(page).toHaveURL(/\/fair\/\d+\/edit\/details/);
   fairId = /fair\/(\d+)/.exec(page.url())![1]!;
   await shot(producer, '04-wizard-details');
   await page.getByRole('button', { name: 'המשך' }).click();
 
-  // page: text, two stall types, what the producer provides, a hidden link
+  // page: text, two sizes, what the producer provides, a hidden link
   await page.getByRole('button', { name: /^טקסט/ }).first().click();
   await page.getByRole('textbox', { name: 'טקסט' }).fill('יריד יוצרים בחצר מקורה.');
-  await page.getByRole('button', { name: /^סוגי דוכנים/ }).click();
-  const type = (i: number) => page.locator(`[data-type="${i}"]`).filter({ has: page.locator('[data-t=name]') });
-  await type(0).getByLabel('קיצור').fill('S');
-  await type(0).getByLabel('שם הסוג').fill('שולחן');
-  await type(0).getByLabel('מחיר').fill('400');
-  await page.getByRole('button', { name: '+ סוג דוכן נוסף' }).click();
-  await type(1).getByLabel('קיצור').fill('M');
-  await type(1).getByLabel('שם הסוג').fill('ביתן');
-  await type(1).getByLabel('מחיר').fill('600');
-  await type(1).getByLabel('רוחב').fill('2');
-  await type(1).getByLabel('עומק').fill('2.5');
+  await page.getByRole('button', { name: /^גודלי דוכנים/ }).click();
+  await page.getByRole('button', { name: 'בחירת גדלים' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.locator('.toast')).toHaveText('צריך לסמן גודל אחד לפחות.');
+  await page.getByRole('dialog').getByRole('checkbox', { name: 'S', exact: true }).check();
+  await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.locator('.toast')).toHaveText('חסר מחיר לגודל S.');
+  await expect(page.getByLabel('מחיר S')).toBeFocused();
+  await page.getByLabel('מחיר S').fill('400');
+  await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
+  await chooseSizes(page, { M: '600' }); // a second one, later
+  await expect(page.locator('[data-t=price]')).toHaveCount(2);
+  await page.getByLabel('רוחב M').fill('2');
+  await page.getByLabel('עומק M').fill('2.5');
+
+  // a picture of ours instead of a photo
+  await page.getByRole('button', { name: /^תמונה/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'נמל', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByRole('button', { name: /^תמונה/ })).toContainText('נמל');
   await shot(producer, '05-wizard-page');
   await page.getByRole('button', { name: 'מה ההפקה מספקת', exact: true }).click();
   await page.locator('[data-provided="חשמל"]').check();
@@ -73,10 +88,13 @@ test('builds and publishes a fair in four steps @main', async () => {
   await page.locator('[data-item="0"]').getByRole('button', { name: 'צריכים חשמל?' }).click();
   await page.getByLabel('חובה לענות').check();
   await page.getByRole('button', { name: 'סיום' }).click();
-  await page.getByRole('button', { name: '+ שאלה משלי' }).click();
+  await page.getByRole('button', { name: 'שאלה משלי' }).click();
   await page.getByLabel('השאלה', { exact: true }).fill('כמה מתלים אתם מביאים?');
   await page.getByLabel('רק קטגוריות מסוימות').check();
-  await page.getByText("אופנה וינטג'", { exact: true }).click();
+  await page.getByRole('button', { name: 'הוספה', exact: true }).first().click();
+  await page.getByRole('dialog').getByText('ביגוד והנעלה', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.locator('[data-audience]')).toContainText('ביגוד והנעלה');
   await shot(producer, '07-wizard-questions');
   await page.getByRole('button', { name: 'המשך' }).click();
 
@@ -85,8 +103,8 @@ test('builds and publishes a fair in four steps @main', async () => {
   await page.getByLabel('דרך אחרת').fill('מזומן ביום היריד');
   await shot(producer, '08-wizard-publish');
   await page.getByRole('button', { name: 'פרסום היריד' }).click();
+  await expect(page.locator('.toast')).toHaveText('היריד פורסם');
   await expect(page).toHaveURL(`/manage/${fairId}`);
-  await expect(page.getByText('פתוח להרשמה')).toBeVisible();
 });
 
 test('a stall that opens a shared link signs up and lands on that fair @main', async ({ browser }) => {
@@ -104,14 +122,15 @@ test('the stall finds the fair in its feed and asks to join @main', async () => 
   await expect(page.getByRole('heading', { name: 'ירידים שמחפשים דוכנים' })).toBeVisible();
   await shot(stall, '11-stall-home');
   await page.getByPlaceholder('שם יריד או עיר').fill(fairName);
+  await expect(page.getByRole('link', { name: new RegExp(fairName) })).toContainText('2,000מבקרים');
   await page.getByRole('link', { name: new RegExp(fairName) }).click();
   await page.getByRole('button', { name: 'בקשה להצטרף' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('צריכים חשמל?')).toBeVisible();
   await expect(sheet.getByText('כמה מתלים אתם מביאים?')).toHaveCount(0); // asked of fashion stalls only
   await sheet.getByRole('button', { name: 'שליחת הבקשה' }).click();
-  await expect(page.getByText('צריך לבחור סוג דוכן')).toBeVisible();
-  await sheet.getByText('ביתן').click();
+  await expect(page.getByText('צריך לבחור גודל דוכן.')).toBeVisible();
+  await sheet.getByText('M', { exact: true }).click();
   await sheet.getByRole('button', { name: 'שליחת הבקשה' }).click();
   await expect(page.getByText('חסרה תשובה')).toBeVisible();
   await sheet.getByText('כן', { exact: true }).click();
@@ -125,11 +144,12 @@ test('the stall finds the fair in its feed and asks to join @main', async () => 
 
 test('the producer sees it, talks and approves; phones stay hidden until then @main', async () => {
   const { page } = producer;
-  await page.goto('/');
+  await page.goto('/my');
+  await page.getByRole('button', { name: '1 מחכה לך' }).click();
   await expect(page.getByText('מחכים לתשובה שלך')).toBeVisible();
   await shot(producer, '14-producer-home');
   await page.getByRole('link', { name: new RegExp(stallName) }).first().click();
-  await expect(page.getByText('צריכים חשמל? כן')).toBeVisible();
+  await expect(page.locator('.pair').filter({ hasText: 'צריכים חשמל?' })).toContainText('כן');
   await expect(page.getByRole('link', { name: 'וואטסאפ' })).toHaveCount(0);
   await shot(producer, '15-request');
   await page.getByRole('link', { name: "צ'אט" }).click();
@@ -166,7 +186,7 @@ test('payment: the stall reports, the producer confirms @main', async () => {
   const p = producer.page;
   await p.goto(`/manage/${fairId}`);
   await p.getByRole('button', { name: 'אישור תשלום' }).click();
-  await expect(p.getByRole('button', { name: /שילמו 1/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: '1 שילמו' })).toBeVisible();
   await shot(producer, '18-manage');
   await s.goto('/my');
   await expect(s.getByText('אושר ושולם')).toBeVisible();
@@ -176,7 +196,7 @@ test('map: places the stall and a manual one; the stall sees only its own spot @
   const p = producer.page;
   await p.goto(`/manage/${fairId}/map`);
   await p.getByRole('link', { name: 'בניית מפה' }).click();
-  const addM = p.getByRole('button', { name: /ביתן/ });
+  const addM = p.getByRole('button', { name: 'דוכן M' });
   await addM.click();
   await addM.click();
   await p.getByRole('button', { name: 'אזור עם שם' }).click();
@@ -189,23 +209,24 @@ test('map: places the stall and a manual one; the stall sees only its own spot @
   await p.mouse.up();
   expect((await spot.boundingBox())!.y).toBeGreaterThan(before.y + 60);
   await shot(producer, '19-map-edit');
-  await p.getByRole('button', { name: 'שמירת המפה' }).click();
+  await p.getByRole('button', { name: 'שמירה' }).click();
   await expect(p.getByText('עוד אין להם מקום')).toBeVisible();
 
   await p.getByRole('button', { name: /מקום 1/ }).click();
   await p.getByRole('dialog').getByRole('button', { name: new RegExp(stallName) }).click();
   await expect(p.getByRole('button', { name: 'מקום 1 תפוס' })).toBeVisible();
   await p.getByRole('button', { name: /מקום 2/ }).click();
-  await p.getByRole('dialog', { name: 'מקום 2' }).getByRole('button', { name: '+ דוכן שלא מהאפליקציה' }).click();
+  await p.getByRole('dialog', { name: 'מקום 2' }).getByRole('button', { name: 'דוכן שלא מהאפליקציה' }).click();
   await p.getByLabel('שם הדוכן').fill('בירה מהמושב');
-  await p.getByLabel('קטגוריה').selectOption('אוכל וקינוחים');
+  await p.getByLabel('קטגוריה').selectOption('אוכל');
   await shot(producer, '20-manual');
   await p.getByRole('button', { name: 'הוספה למפה' }).click();
   await expect(p.getByRole('button', { name: 'מקום 2 תפוס' })).toBeVisible();
   await shot(producer, '21-map');
 
   await p.getByRole('link', { name: 'דוכנים', exact: true }).click();
-  await p.getByRole('button', { name: /ידניים 1/ }).click();
+  await p.getByRole('button', { name: 'עוד', exact: true }).click();
+  await p.getByRole('button', { name: /ידניים/ }).click();
   await expect(p.getByText('בירה מהמושב')).toBeVisible();
   await expect(p.getByText(stallName)).toHaveCount(0);
 
@@ -247,7 +268,7 @@ test('cancelling needs a reason, frees the spot and allows asking again @main', 
   await s.getByRole('link', { name: 'להגיש שוב' }).click();
   await s.getByRole('button', { name: 'בקשה להצטרף' }).click();
   // the answer from last time is already there
-  await expect(s.getByRole('dialog').getByLabel('כן')).toBeChecked();
+  await expect(s.getByRole('dialog').getByRole('radio', { name: 'כן' })).toBeChecked();
 });
 
 test('nothing failed quietly @main', () => {

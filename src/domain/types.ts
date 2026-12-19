@@ -108,6 +108,8 @@ export interface Fair {
   startTime: string | null;
   endTime: string | null;
   categories: string[];
+  /** How many the producer expects. Null = not filled in. */
+  visitors: number | null;
   cover: string;
   status: FairStatus;
   externalUrl: string;

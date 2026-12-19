@@ -14,9 +14,8 @@ describe('theme', () => {
     expect(css.length).toBeGreaterThan(1000);
   });
   it('is the only place with raw colours, fonts and shadows', () => {
-    const logos = /GOOGLE = html`.*`;|WHATSAPP_ICON = raw\([\s\S]*?\);/g; // other companies' logos keep their own colours
     for (const { path, text } of code) {
-      const found = text.replace(logos, '').match(/#[0-9a-f]{3,8}\b(?=["'; ])|rgba?\(|hsla?\(|font-family|box-shadow/gi);
+      const found = text.match(/#[0-9a-f]{3,8}\b(?=["'; ])|rgba?\(|hsla?\(|font-family|box-shadow/gi);
       expect(found, path).toBeNull();
     }
   });
@@ -31,7 +30,7 @@ describe('theme', () => {
     for (const { path, text } of code) expect(text.match(/cubic-bezier|duration: \d/g), path).toBeNull();
   });
   it('defines every component class the screens use', () => {
-    const component = /\b(?:btn|card|chip|pill|avatar|photo|cover|msg|map|notice|link|icon|field|seg|page|sheet|type|steps|gallery)(?:--?[a-z]+)+\b/g;
+    const component = /\b(?:btn|hero|finder|cells|fact|stat|go|group|status|square|title|avatar|photo|cover|fair|mosaic|tile|strip|mini|place|size|spot|msg|chat|map|notice|link|icon|field|page|sheet|steps|gallery)(?:--?[a-z]+)+\b/g;
     for (const { path, text } of code)
       for (const [list] of text.matchAll(/class="[^"]*"/g))
         for (const [name] of list.replace(/\$\{[^}]*\}/g, ' ').matchAll(component)) expect(css, `${name} in ${path}`).toContain(`.${name}`);

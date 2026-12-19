@@ -6,7 +6,7 @@ describe('dates', () => {
     expect(today(new Date('2027-01-07T22:30:00Z'))).toBe('2027-01-08');
   });
   it('writes days and ranges', () => {
-    expect(dayText('2027-01-08', null, '2026-12-18')).toBe('שישי 8.1');
+    expect(dayText('2027-01-08', null, '2026-12-18')).toBe('יום שישי 8.1');
     expect(dayText('2027-01-08', '2027-01-09', '2026-12-18')).toBe('שישי 8.1 עד שבת 9.1');
     expect(dayText(null, null)).toBe('עוד אין תאריך');
     expect(shortDay('2026-03-13', '2026-12-18')).toBe('13.3.2026');

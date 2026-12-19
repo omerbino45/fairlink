@@ -2,17 +2,21 @@
 import { assignments, getFair, getMap, saveMap } from '../api/fairs';
 import { session } from '../api/session';
 import { addArea, addSpot, moveTo, resizeMap, toneOf } from '../domain/map';
+import { typeName } from '../domain/sizes';
 import type { MapLayout, Place } from '../domain/types';
 import { find, html, on, type Html } from '../lib/html';
 import { icon } from '../lib/icons';
-import { dots } from '../lib/text';
+import { listed } from '../lib/text';
 import { UserError } from '../lib/supabase';
 import { beforeLeave, forgetGuard, Redirect, up, type Params, type Screen } from '../nav';
-import { actions, backLink } from '../ui/kit';
+import { actions } from '../ui/kit';
 import { mapView } from '../ui/mapView';
 import { travel } from '../ui/motion';
 import { askToLeave } from '../ui/sheet';
 import { toast } from '../ui/toast';
+
+/** The shape of a stall on its button: longer sides are longer, within the height of a button. */
+const swatch = (cm: number | null): number => Math.min(2.1, Math.max(0.7, ((cm ?? 200) / 100) * 0.62));
 
 export async function mapEditor({ id }: Params): Promise<Screen> {
   const fair = await getFair(Number(id));
@@ -32,28 +36,41 @@ export async function mapEditor({ id }: Params): Promise<Screen> {
     const area = map.areas.find((a) => a.id === picked);
     const type = fair.types.find((t) => t.id === spot?.type);
     const size = (name: 'w' | 'h', label: string, value: number) =>
-      html`<label class="flex flex-col gap-1 flex-1"><span class="hint">${label}</span><input class="field" type="number" min="1" step="0.5" inputmode="decimal" data-size="${name}" value="${value}"></label>`;
+      html`<label class="flex flex-col gap-1.5 flex-1 min-w-0"><span class="label">${label}</span><input class="field" type="number" min="1" step="0.5" inputmode="decimal" data-size="${name}" value="${value}"></label>`;
     return html`
-      ${spot && html`<div class="card row justify-between"><span class="strong">${dots(`מקום ${spot.label}`, type && dots(type.code, type.name))}</span><button type="button" class="btn btn--danger btn--s" data-do="remove">${icon('trash')}מחיקה</button></div>`}
-      ${area && html`<div class="card card--pad flex flex-col gap-2"><input class="field" data-area-name value="${area.name}" maxlength="30" aria-label="שם האזור"><div class="flex items-end gap-2">${size('w', 'רוחב (מטר)', area.w)}${size('h', 'אורך (מטר)', area.h)}<button type="button" class="btn btn--danger" data-do="remove" aria-label="מחיקה">${icon('trash')}</button></div></div>`}
-      <div class="flex items-end gap-2"><label class="flex flex-col gap-1 flex-1"><span class="hint">רוחב המפה (מטר)</span><input class="field" type="number" min="5" max="200" inputmode="numeric" data-map="w" value="${map.w}"></label><label class="flex flex-col gap-1 flex-1"><span class="hint">אורך המפה (מטר)</span><input class="field" type="number" min="5" max="200" inputmode="numeric" data-map="h" value="${map.h}"></label></div>`;
+      ${spot && html`<section class="flex items-center justify-between gap-3"><h2 class="heading">${listed(`מקום ${spot.label}`, type && typeName(type))}</h2><button type="button" class="btn btn--danger" data-do="remove">${icon('trash')}מחיקה</button></section>`}
+      ${area && html`<section class="flex flex-col gap-3"><label class="flex flex-col gap-1.5"><span class="label">שם האזור</span><input class="field" data-area-name value="${area.name}" maxlength="30"></label><div class="flex items-end gap-2">${size('w', 'רוחב (מטר)', area.w)}${size('h', 'אורך (מטר)', area.h)}<button type="button" class="btn btn--danger btn--square" data-do="remove" aria-label="מחיקה">${icon('trash')}</button></div></section>`}`;
   };
-  // Above the map, so whatever is added appears right under the finger
   const adders = html`
-    <div class="flex flex-wrap gap-2" role="group" aria-label="הוספה למפה">${fair.types.map((t) => html`<button type="button" class="pill ${toneOf(t.id, fair.types)}" data-do="spot" data-id="${t.id}">${icon('plus', 'icon icon--s')}<span class="map-swatch"></span>${dots(t.code, t.name)}</button>`)}<button type="button" class="pill" data-do="area">${icon('plus', 'icon icon--s')}אזור עם שם</button></div>
-    ${!fair.types.length && html`<p class="hint">כדי להוסיף מקומות צריך קודם להגדיר סוגי דוכנים בעמוד היריד.</p>`}`;
+    <section class="flex flex-col gap-2"><h2 class="heading">הוספה למפה</h2>
+      <div class="cells" role="group" aria-label="הוספה למפה" style="grid-template-columns:repeat(${Math.min(5, fair.types.length || 1)},1fr)">${fair.types.map(
+        (t) => html`<button type="button" class="gap-1.5 min-h-[4.5rem] justify-end ${toneOf(t.id, fair.types)}" data-do="spot" data-id="${t.id}" aria-label="דוכן ${typeName(t)}"><span class="map-swatch" style="width:${swatch(t.widthCm)}rem;height:${swatch(t.depthCm)}rem"></span>${typeName(t)}</button>`,
+      )}<button type="button" class="col-span-full" data-do="area">אזור עם שם</button></div>
+      ${!fair.types.length && html`<p class="hint">כדי להוסיף דוכנים צריך קודם לבחור גדלים בעמוד היריד</p>`}</section>`;
+  const mapSize = html`
+      <section class="rule pt-4 flex items-end gap-2"><label class="flex flex-col gap-1.5 flex-1 min-w-0"><span class="label">רוחב המפה (מטר)</span><input class="field" type="number" min="5" max="200" inputmode="numeric" data-map="w" value="${map.w}"></label><label class="flex flex-col gap-1.5 flex-1 min-w-0"><span class="label">אורך המפה (מטר)</span><input class="field" type="number" min="5" max="200" inputmode="numeric" data-map="h" value="${map.h}"></label></section>`;
   const board = (): Html => mapView(map, { types: fair.types, picked, mode: 'edit' });
 
   return {
     title: 'עריכת המפה',
-    body: html`<div class="flex flex-col gap-4">${backLink(home, 'ביטול')}<div><h1 class="title">עריכת המפה</h1><p class="small muted">מוסיפים דוכן וגוררים למקום. משבצת אחת היא 2 מטר.</p></div>${adders}<div data-board>${board()}</div><div class="flex flex-col gap-4" data-panel>${panel()}</div></div>`,
-    bar: html`<button type="button" class="btn btn--main w-full" data-do="save">שמירת המפה</button>`,
+    body: html`
+      <header class="topbar"><a class="link link--plain justify-self-start" href="${home}" data-up>ביטול</a><h1>עריכת המפה</h1><button type="button" class="link" data-do="save">שמירה</button></header>
+      <div class="flex flex-col gap-4 pt-3 pb-8">
+        <div><p class="small muted flex justify-between pb-1.5"><span>גוררים דוכן למקום</span><span>משבצת = 2 מטר</span></p><div data-board>${board()}</div></div>
+        <div class="flex flex-col gap-4 empty:hidden" data-panel>${panel()}</div>
+        ${adders}${mapSize}</div>`,
     mount(root) {
       const draw = () => {
         const scroll = root.querySelector('.map-scroll')?.scrollLeft ?? 0;
         find(root, '[data-board]').innerHTML = String(board());
-        find(root, '[data-panel]').innerHTML = String(panel());
+        find(root, '[data-panel]').innerHTML = String(panel()).trim();
         find(root, '.map-scroll').scrollLeft = scroll;
+      };
+      /** The panel above the button grows; the button stays under the finger for the next tap. */
+      const drawUnder = (button: HTMLElement) => {
+        const before = button.getBoundingClientRect().top;
+        draw();
+        scrollBy(0, button.getBoundingClientRect().top - before);
       };
       let drag: { el: HTMLElement; id: number; place: Place; x: number; y: number; left: number; top: number } | null = null;
       on(root, 'pointerdown', '[data-place]', (el, e) => {
@@ -131,12 +148,12 @@ export async function mapEditor({ id }: Params): Promise<Screen> {
         spot(el) {
           const added = addSpot(map, fair.types.find((t) => t.id === Number(el.dataset.id))!);
           [map, picked] = [added.map, added.spot.id];
-          draw();
+          drawUnder(el);
         },
-        area() {
+        area(el) {
           const added = addArea(map, map.areas.length ? 'אזור' : 'כניסה');
           [map, picked] = [added.map, added.area.id];
-          draw();
+          drawUnder(el);
         },
         remove() {
           const spot = map.spots.find((s) => s.id === picked);

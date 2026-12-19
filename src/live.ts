@@ -2,6 +2,7 @@
 import { inbox } from './api/participations';
 import { maybeSession, role } from './api/session';
 import type { InboxRow } from './domain/types';
+import { fromMemory } from './lib/memory';
 import { supabase } from './lib/supabase';
 
 let rows: InboxRow[] = [];
@@ -29,6 +30,13 @@ export function refreshInbox(): Promise<void> {
     listeners.forEach((f) => f());
   };
   return (running = load());
+}
+
+/** The other side of the same person has messages of its own: first what is already known, then what is new. */
+export async function switchInbox(): Promise<void> {
+  rows = [];
+  await fromMemory(refreshInbox);
+  refreshInbox().catch(console.error);
 }
 
 /** Called after every refresh of the inbox. Returns how to stop listening. */

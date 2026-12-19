@@ -23,29 +23,29 @@ export function stallBucket(p: P, fair: F, now = today()): Bucket {
   return p.payment === 'reported' ? 'them' : 'you';
 }
 
-export interface Chip {
+export interface Status {
   text: string;
   /** ok = settled, you = waits for you, them = waits for the other side, due = unpaid, '' = over */
   tone: '' | 'ok' | 'you' | 'them' | 'due';
 }
 
-export function statusChip(p: P, role: Role, now = today()): Chip {
-  const chip = (text: string, tone: Chip['tone'] = ''): Chip => ({ text, tone });
-  if (p.fair.status === 'cancelled') return chip('היריד בוטל');
-  if (p.status === 'pending' && !fairIsLive(p.fair, now)) return chip('לא נענתה');
-  if (p.status === 'cancelled') return chip('בוטל');
+export function statusOf(p: P, role: Role, now = today()): Status {
+  const status = (text: string, tone: Status['tone'] = ''): Status => ({ text, tone });
+  if (p.fair.status === 'cancelled') return status('היריד בוטל');
+  if (p.status === 'pending' && !fairIsLive(p.fair, now)) return status('לא נענתה');
+  if (p.status === 'cancelled') return status('בוטל');
   if (role === 'stall') {
-    if (p.status === 'declined') return chip(p.endedBy === 'stall' ? 'לא התאים לי' : 'נדחה');
-    if (p.status === 'pending') return p.initiatedBy === 'producer' ? chip('הוזמנת', 'you') : chip('הבקשה נשלחה', 'them');
-    if (!needsPayment(p)) return chip('אושרת', 'ok');
-    if (p.payment === 'paid') return chip('אושר ושולם', 'ok');
-    return p.payment === 'reported' ? chip('דיווחת ששילמת', 'them') : chip('אושרת, עוד לא שילמת', 'you');
+    if (p.status === 'declined') return status(p.endedBy === 'stall' ? 'לא התאים לי' : 'נדחה');
+    if (p.status === 'pending') return p.initiatedBy === 'producer' ? status('הוזמנת', 'you') : status('הבקשה נשלחה', 'them');
+    if (!needsPayment(p)) return status('אושרת', 'ok');
+    if (p.payment === 'paid') return status('אושר ושולם', 'ok');
+    return p.payment === 'reported' ? status('דיווחת ששילמת', 'them') : status('אושרת, עוד לא שילמת', 'you');
   }
-  if (p.status === 'declined') return chip(p.endedBy === 'stall' ? 'לא התאים לדוכן' : 'נדחה');
-  if (p.status === 'pending') return p.initiatedBy === 'stall' ? chip('בקשה חדשה', 'you') : chip('הזמנה נשלחה', 'them');
-  if (!needsPayment(p)) return chip('אושר', 'ok');
-  if (p.payment === 'paid') return chip('שולם', 'ok');
-  return p.payment === 'reported' ? chip('דיווחו ששילמו', 'you') : chip('טרם שולם', 'due');
+  if (p.status === 'declined') return status(p.endedBy === 'stall' ? 'לא התאים לדוכן' : 'נדחה');
+  if (p.status === 'pending') return p.initiatedBy === 'stall' ? status('בקשה חדשה', 'you') : status('הזמנה נשלחה', 'them');
+  if (!needsPayment(p)) return status('אושר', 'ok');
+  if (p.payment === 'paid') return status('שולם', 'ok');
+  return p.payment === 'reported' ? status('דיווחו ששילמו', 'you') : status('טרם שולם', 'due');
 }
 
 /** A new request that can still be answered. */
@@ -59,6 +59,7 @@ export const GROUPS = [
   { id: 'waiting', label: 'מחכים לך' },
   { id: 'reported', label: 'דיווחו ששילמו' },
   { id: 'approved', label: 'אושרו' },
+  { id: 'unpaid', label: 'עוד לא שילמו' },
   { id: 'paid', label: 'שילמו' },
   { id: 'manual', label: 'ידניים' },
   { id: 'invited', label: 'הוזמנו' },
@@ -66,13 +67,14 @@ export const GROUPS = [
 ] as const;
 export type GroupId = (typeof GROUPS)[number]['id'];
 
-/** The filter groups a stall is counted in. A paid stall is also an approved one. */
+/** The filter groups a stall is counted in. A paid stall is also an approved one, and a payment to confirm also waits for the producer. */
 export function groupsOf(p: P, now = today()): GroupId[] {
   if (p.status === 'pending' && !fairIsLive(p.fair, now)) return ['ended'];
   if (p.status === 'pending') return [p.initiatedBy === 'stall' ? 'waiting' : 'invited'];
   if (p.status !== 'approved') return ['ended'];
   if (p.payment === 'paid') return ['approved', 'paid'];
-  return p.payment === 'reported' && needsPayment(p) ? ['approved', 'reported'] : ['approved'];
+  if (!needsPayment(p)) return ['approved'];
+  return p.payment === 'reported' ? (waitsForProducer(p, now) ? ['waiting', 'approved', 'reported'] : ['approved', 'reported']) : ['approved', 'unpaid'];
 }
 
 /** One line in the producer's list: a stall from the app, or one added by hand on the map. */

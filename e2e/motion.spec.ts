@@ -108,11 +108,11 @@ test('a card and a map stall are dragged by the finger and land where they were 
   await page.mouse.move(x, y + step * 2 + 10, { steps: 12 });
   expect((await page.locator('.is-dragging').boundingBox())!.y + 0).toBeCloseTo((await page.locator('[data-blocks]').boundingBox())!.y + step * 2 + 10, -1);
   await page.mouse.up();
-  await expect(page.locator('[data-item] .heading')).toHaveText(['שני', 'שלישי', 'ראשון', 'סוגי דוכנים']);
+  await expect(page.locator('[data-item] .heading')).toHaveText(['שני', 'שלישי', 'ראשון', 'גודלי דוכנים']);
   await expect(page.locator('.is-dragging')).toHaveCount(0);
 
   await page.goto(`/manage/${fair}/map/edit`);
-  await page.getByRole('button', { name: /שולחן/ }).click();
+  await page.getByRole('button', { name: 'דוכן S' }).click();
   const spot = page.getByRole('button', { name: 'מקום 1' });
   await spot.scrollIntoViewIfNeeded();
   const from = (await spot.boundingBox())!;
@@ -136,9 +136,9 @@ test('only what has just changed moves: the new message and the status, never th
   expect(asked.error).toBeNull();
 
   const { page } = producer;
-  await page.goto(`/manage/${fair}`);
-  const chip = page.locator('[data-state]');
-  await expect(chip).toHaveText('בקשה חדשה');
+  await page.goto(`/request/${asked.data.id}`);
+  const state = page.locator('[data-state]');
+  await expect(state).toHaveText('בקשה חדשה');
   await page.evaluate(() => {
     const seen: string[] = ((window as unknown as { moved: string[] }).moved = []);
     const real = Element.prototype.animate;
@@ -148,13 +148,13 @@ test('only what has just changed moves: the new message and the status, never th
     };
   });
   await page.getByRole('button', { name: 'אישור', exact: true }).click();
-  await expect(chip).toHaveText('טרם שולם');
+  await expect(state).toHaveText('טרם שולם');
   await expect.poll(() => page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual(['טרם שולם']);
 
   await page.goto(`/manage/${fair}`);
   await page.getByRole('link', { name: /דוכן שקט/ }).click();
   await page.getByRole('link', { name: "צ'אט" }).click();
-  await expect(page.getByText('שלום', { exact: true })).toBeVisible();
+  await expect(page.locator('.msg')).toContainText('שלום');
   await expect(page.locator('.is-fresh')).toHaveCount(0);
   await page.getByLabel('הודעה', { exact: true }).fill('נתראה ביריד');
   await page.getByRole('button', { name: 'שליחה' }).click();
