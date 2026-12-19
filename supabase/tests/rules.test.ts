@@ -87,7 +87,7 @@ describe('who can read', () => {
   it('nothing without an account, and nothing for anonymous visitors', async () => {
     const nobody = client(env.VITE_SUPABASE_PUBLISHABLE_KEY!);
     expect(await refused(nobody.from('fairs').select())).toContain('permission denied');
-    await nobody.auth.signInAnonymously();
+    userIds.push((await nobody.auth.signInAnonymously()).data.user!.id);
     expect(await ok(nobody.from('fairs').select())).toEqual([]);
     expect(await ok(nobody.from('stalls').select())).toEqual([]);
   });
@@ -357,5 +357,133 @@ describe('what a stall or a producer could try by hand', () => {
       await Promise.all([asker.rpc('cancel', { p_id: q.id, p_reason: 'x' }), maker.rpc('assign_spot', { p_fair: g.id, p_spot: 's1', p_id: q.id })]);
       expect(await ok(maker.from('map_assignments').select().eq('fair_id', g.id))).toEqual([]);
     }
+  });
+});
+
+describe('deleting an account', () => {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const idOf = async (db: Db) => (await db.auth.getUser()).data.user!.id;
+  const bucket = (db: Db) => db.storage.from('stall-photos');
+  const picture = async (db: Db) => {
+    const path = `${await idOf(db)}/${crypto.randomUUID()}.jpg`;
+    await ok(bucket(db).upload(path, new Blob(['x'], { type: 'image/jpeg' }), { contentType: 'image/jpeg' }));
+    return path;
+  };
+  const done = (q: PromiseLike<{ error: { message: string } | null }>) => ok(q.then((r) => ({ data: {}, error: r.error })));
+  const remove = (db: Db) => done(db.rpc('delete_account'));
+  const inbox = async (db: Db, side: string) => (await ok(db.rpc('inbox', { p_side: side }))) as any[];
+  const exists = async (id: string) => !!(await admin.auth.admin.getUserById(id)).data.user;
+
+  async function producerOf(name: string) {
+    const db = await person(name);
+    return { db, id: (await ok(db.from('producers').insert({ name }).select().single())).id as number, user: await idOf(db) };
+  }
+  async function stallOf(name: string) {
+    const db = await person(name);
+    return { db, id: await makeStall(db, name), user: await idOf(db) };
+  }
+  async function fairOf(p: { db: Db; id: number }, title: string, price = 400) {
+    const f = await ok(p.db.from('fairs').insert({ producer_id: p.id, title, city: 'חיפה', region: 'חיפה והצפון', start_date: inDays(20) }).select().single());
+    const t = await ok(p.db.from('stall_types').insert({ fair_id: f.id, name: 'ביתן', price }).select().single());
+    await done(p.db.rpc('set_fair_status', { p_fair: f.id, p_status: 'open' }));
+    return { id: f.id as number, type: t.id as number };
+  }
+  const ask = async (s: { db: Db }, f: { id: number; type: number }) => (await ok(s.db.rpc('request_join', { p_fair: f.id, p_type: f.type }))).id as number;
+  const approve = (p: { db: Db }, id: number) => done(p.db.rpc('answer', { p_id: id, p_approve: true }));
+  const end = async (f: { id: number }) => void (await admin.from('fairs').update({ start_date: inDays(-2) }).eq('id', f.id));
+
+  it('a producer cancels what is published first; the stalls keep the news after everything else is gone', async () => {
+    const [p, unaware, aware] = await Promise.all([producerOf('leaver'), stallOf('unaware'), stallOf('aware')]);
+    const [f, closed, past] = [await fairOf(p, 'יריד חורף'), await fairOf(p, 'יריד סגור'), await fairOf(p, 'יריד שעבר')];
+    await ok(p.db.from('fairs').insert({ producer_id: p.id, title: 'טיוטה' }).select());
+    const ids = [await ask(unaware, f), await ask(aware, f), await ask(unaware, past)];
+    for (const id of ids) await approve(p, id);
+    await end(past);
+    await done(p.db.rpc('set_fair_status', { p_fair: closed.id, p_status: 'closed' }));
+    for (const fn of ['check_delete_account', 'delete_account']) expect(await refused(p.db.rpc(fn))).toMatch(/לבטל.*יריד חורף.*יריד סגור/);
+
+    await done(p.db.rpc('set_fair_status', { p_fair: f.id, p_status: 'cancelled' }));
+    expect(await refused(p.db.rpc('check_delete_account'))).not.toContain('יריד חורף');
+    await done(p.db.rpc('set_fair_status', { p_fair: closed.id, p_status: 'cancelled' }));
+    await done(aware.db.rpc('mark_read', { p_id: ids[1] }));
+    await remove(p.db);
+
+    expect(await exists(p.user)).toBe(false);
+    for (const [table, column, value] of [['producers', 'id', p.id], ['fairs', 'producer_id', p.id], ['participations', 'fair_id', f.id], ['messages', 'participation_id', ids[0]]] as const)
+      expect(await ok(admin.from(table).select().eq(column, value)), table).toEqual([]);
+    const news = await inbox(unaware.db, 'stall');
+    expect(news).toMatchObject([{ participation_id: null, kind: 'fair_gone', side: 'producer', unread: 1, data: { fair: 'יריד חורף', date: inDays(20) } }]);
+    expect((await inbox(aware.db, 'stall')).map((r) => [r.kind, r.unread])).toEqual([['fair_gone', 0]]);
+  });
+
+  it('an approved stall leaves a notice for the producer, frees its spot, and nothing else of it stays', async () => {
+    const [p, s, stays] = await Promise.all([producerOf('keeper'), stallOf('goes'), stallOf('stays')]);
+    const [f, other, past, gone] = [await fairOf(p, 'יריד אביב'), await fairOf(p, 'רק ביקש'), await fairOf(p, 'היה'), await fairOf(p, 'בוטל')];
+    const id = await ask(s, f);
+    await ask(s, other);
+    for (const x of [id, await ask(stays, f), await ask(s, past), await ask(s, gone)]) await approve(p, x);
+    await end(past);
+    await done(p.db.rpc('set_fair_status', { p_fair: gone.id, p_status: 'cancelled' }));
+    await done(s.db.rpc('set_payment', { p_id: id, p_payment: 'reported' }));
+    await done(s.db.rpc('send_message', { p_id: id, p_body: 'סוד' }));
+    await done(p.db.rpc('save_map', { p_fair: f.id, p_layout: { w: 20, h: 24, areas: [], spots: [{ id: 's1', label: '7' }] } }));
+    await done(p.db.rpc('assign_spot', { p_fair: f.id, p_spot: 's1', p_id: id }));
+    await remove(s.db);
+
+    expect(await exists(s.user)).toBe(false);
+    expect(await ok(admin.from('stalls').select().eq('id', s.id))).toEqual([]);
+    expect(await ok(admin.from('stall_private').select().eq('stall_id', s.id))).toEqual([]);
+    expect((await ok(p.db.from('participations').select('stall_id').eq('fair_id', f.id))).map((x: any) => x.stall_id)).toEqual([stays.id]);
+    expect(await ok(p.db.from('map_assignments').select().eq('fair_id', f.id))).toEqual([]);
+    const notices = (await inbox(p.db, 'producer')).filter((r) => r.participation_id === null);
+    expect(notices).toEqual([expect.objectContaining({
+      kind: 'stall_left', side: 'stall', unread: 1,
+      data: { name: 'goes', fair: 'יריד אביב', fairId: f.id, spot: '7', price: 400, payment: 'reported' },
+    })]);
+    await done(p.db.rpc('mark_notices_read', { p_side: 'producer' }));
+    expect((await inbox(p.db, 'producer')).filter((r) => r.participation_id === null).map((r) => r.unread)).toEqual([0]);
+  });
+
+  it('waits until every picture is gone, and the files themselves are deleted', async () => {
+    const s = await stallOf('pictures');
+    const path = await picture(s.db);
+    const url = bucket(s.db).getPublicUrl(path).data.publicUrl;
+    expect((await fetch(url)).ok).toBe(true);
+    expect(await refused(s.db.rpc('delete_account'))).toContain('לא כל התמונות נמחקו');
+    expect(await exists(s.user)).toBe(true);
+    await ok(bucket(s.db).remove([path]));
+    expect((await fetch(url)).ok).toBe(false);
+    await remove(s.db);
+    expect(await exists(s.user)).toBe(false);
+  });
+
+  it('notices are private, nobody writes them by hand, and only a member deletes an account', async () => {
+    const [p, s, spy] = await Promise.all([producerOf('private'), stallOf('quits'), producerOf('spy')]);
+    await approve(p, await ask(s, await fairOf(p, 'פרטי')));
+    await remove(s.db);
+    expect(await ok(p.db.from('notices').select())).toHaveLength(1);
+    expect(await ok(spy.db.from('notices').select())).toEqual([]);
+    expect(await refused(spy.db.from('notices').insert({ producer_id: p.id, kind: 'stall_left' }).select())).toContain('permission denied');
+    expect(await refused(p.db.from('notices').delete().eq('producer_id', p.id).select())).toContain('permission denied');
+    await done(spy.db.rpc('mark_notices_read', { p_side: 'producer' }));
+    expect((await ok(p.db.from('notices').select('read_at')))[0].read_at).toBeNull();
+    const nobody = client(env.VITE_SUPABASE_PUBLISHABLE_KEY!);
+    expect(await refused(nobody.rpc('delete_account'))).toContain('permission denied');
+    await nobody.auth.signInAnonymously();
+    userIds.push(await idOf(nobody));
+    expect(await refused(nobody.rpc('delete_account'))).toContain('צריך להתחבר');
+    expect(await exists(p.user) && await exists(spy.user)).toBe(true);
+  });
+
+  it('an approval at the same moment is never lost', async () => {
+    const p = await producerOf('busy');
+    await Promise.all(Array.from({ length: 8 }, async (_, i) => {
+      const s = await stallOf(`racer${i}`);
+      const f = await fairOf(p, `מרוץ ${i}`);
+      const id = await ask(s, f);
+      const [answered] = await Promise.all([p.db.rpc('answer', { p_id: id, p_approve: true }), remove(s.db)]);
+      const told = await ok(p.db.from('notices').select().eq('fair_id', f.id));
+      expect(told).toHaveLength(answered.error ? 0 : 1);
+    }));
   });
 });

@@ -116,6 +116,8 @@ export function point(el: HTMLElement): void {
   el.focus({ preventScroll: true });
 }
 
+/** Bit and PayBox work with a mobile number only. WhatsApp also works with a landline. */
+export const isMobile = (value: string): boolean => /^(05|9725)\d{8}$/.test(value.replace(/\D/g, ''));
 export const isPhone = (value: string): boolean => /^(0\d{8,9}|972\d{8,9})$/.test(value.replace(/\D/g, ''));
 
 /* ---------- actions ---------- */

@@ -83,6 +83,13 @@ export async function mapEditor({ id }: Params): Promise<Screen> {
       };
       root.addEventListener('pointerup', drop);
       root.addEventListener('pointercancel', drop);
+      // Enter, and a screen reader, press a place without a pointer
+      on(root, 'click', '[data-place]', (el) => {
+        if (picked === el.dataset.place) return;
+        picked = el.dataset.place!;
+        draw();
+        find(root, `[data-place="${picked}"]`).focus();
+      });
       // Arrow keys move the focused place by half a metre
       on(root, 'keydown', '[data-place]', (el, e) => {
         const step = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[e.key];

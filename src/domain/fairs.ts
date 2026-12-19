@@ -24,6 +24,10 @@ export const FAIR_STATE_CHIP: Record<FairState, { text: string; tone: string }> 
 export const whenText = (fair: Fair): string => dots(dayText(fair.startDate, fair.endDate), hoursText(fair.startTime, fair.endTime));
 export const whenWhere = (fair: Fair): string => dots(whenText(fair), fair.city);
 
+/** 17:00–16:00 on one day is a mistake. A night fair that ends by 06:00 is not, and neither is Friday 18:00 to Saturday 14:00. */
+export const endsBeforeStart = (f: Pick<Fair, 'startDate' | 'endDate' | 'startTime' | 'endTime'>): boolean =>
+  (!f.endDate || f.endDate === f.startDate) && !!f.startTime && !!f.endTime && f.endTime.slice(0, 5) <= f.startTime.slice(0, 5) && f.endTime.slice(0, 5) > '06:00';
+
 export const soldOut = (fair: Pick<Fair, 'types'>): boolean => fair.types.length > 0 && fair.types.every((t) => t.soldOut);
 
 /** "400–800 ₪", "350 ₪", "חינם". Types that are sold out do not count unless all of them are. */

@@ -1,15 +1,15 @@
-import { getParticipation, markRead, messages, myParticipations, participationsOf, sendMessage } from '../api/participations';
+import { getParticipation, markNoticesRead, markRead, messages, myParticipations, participationsOf, sendMessage } from '../api/participations';
 import { myFairs } from '../api/fairs';
 import { role, saveProfile, session } from '../api/session';
 import { eventText, previewText } from '../domain/events';
 import { fairIsLive, statusChip } from '../domain/participations';
-import type { Message, Participation, Role } from '../domain/types';
+import type { InboxRow, Message, Participation, Role } from '../domain/types';
 import { ago, clock, shortDay, today } from '../lib/dates';
 import { find, flag, html, linkify, type Html } from '../lib/html';
 import { icon, WHATSAPP_ICON } from '../lib/icons';
 import { whatsappLink } from '../lib/whatsapp';
 import { inboxRows, onLive, refreshInbox, unreadIn } from '../live';
-import { Redirect, type Params, type Screen } from '../nav';
+import { go, Redirect, type Params, type Screen } from '../nav';
 import { avatar, badge, chip, empty, run } from '../ui/kit';
 import { followStates, travel } from '../ui/motion';
 import { followLive } from './myFairs';
@@ -17,26 +17,43 @@ import { followLive } from './myFairs';
 const otherSide = (p: Participation, side: Role) => (side === 'stall' ? p.fair.producer : p.stall);
 
 /* ---------- all conversations ---------- */
+function chatRow(row: InboxRow, p: Participation, side: Role): Html {
+  const who = otherSide(p, side);
+  return html`<a class="row" href="/chat/${p.id}">${avatar(who, side === 'stall' ? 'avatar--producer' : '')}
+    <span class="flex-1 min-w-0"><span class="flex justify-between gap-2"><span class="heading truncate">${who.name}</span><span class="tiny muted shrink-0">${ago(row.createdAt)}</span></span>
+      <span class="tiny muted block truncate">${p.fair.title}</span><span class="small block truncate ${row.unread ? 'strong' : 'muted'}">${previewText(row, side)}</span></span>${badge(row.unread)}</a>`;
+}
+
+/** What is left of a conversation after the other side deleted its account. The producer's leads to the fair. */
+function noticeRow(row: InboxRow, side: Role): Html {
+  const { name, fair = '', fairId, date } = row.data;
+  const inside = html`${avatar({ name: name ?? fair, logo: '' }, side === 'stall' ? 'avatar--producer' : '')}
+    <span class="flex-1 min-w-0"><span class="flex justify-between gap-2"><span class="heading truncate">${name ?? fair}</span><span class="tiny muted shrink-0">${ago(row.createdAt)}</span></span>
+      <span class="tiny muted block truncate">${name ? fair : date && shortDay(date)}</span><span class="small block ${row.unread ? 'strong' : 'muted'}">${eventText(row, side)}</span></span>${badge(row.unread)}`;
+  return fairId ? html`<a class="row" href="/manage/${fairId}">${inside}</a>` : html`<div class="row">${inside}</div>`;
+}
+
 export async function chats(): Promise<Screen> {
   const side = role();
   const [all] = await Promise.all([side === 'stall' ? myParticipations() : myFairs().then((fairs) => participationsOf(fairs.map((f) => f.id))), refreshInbox()]);
-  const rows = inboxRows().flatMap((row) => {
+  const rows = inboxRows().flatMap((row): Html[] => {
+    if (row.participationId === null) return [noticeRow(row, side)];
     const p = all.find((x) => x.id === row.participationId);
-    return p ? [{ row, p }] : [];
+    return p ? [chatRow(row, p, side)] : [];
   });
+  const news = inboxRows().some((row) => row.participationId === null && row.unread);
   return {
     title: 'הודעות',
     tab: 'chats',
     body: html`<div class="flex flex-col gap-4"><h1 class="title">הודעות</h1>
       ${rows.length
-        ? html`<div class="card rows">${rows.map(({ row, p }) => {
-            const who = otherSide(p, side);
-            return html`<a class="row" href="/chat/${p.id}">${avatar(who, side === 'stall' ? 'avatar--producer' : '')}
-              <span class="flex-1 min-w-0"><span class="flex justify-between gap-2"><span class="heading truncate">${who.name}</span><span class="tiny muted shrink-0">${ago(row.createdAt)}</span></span>
-                <span class="tiny muted block truncate">${p.fair.title}</span><span class="small block truncate ${row.unread ? 'strong' : 'muted'}">${previewText(row, side)}</span></span>${badge(row.unread)}</a>`;
-          })}</div>`
+        ? html`<div class="card rows">${rows}</div>`
         : empty(side === 'stall' ? 'שיחה עם מפיק נפתחת כששולחים בקשה ליריד.' : 'שיחה עם דוכן נפתחת כשהוא מבקש להצטרף, או כשמזמינים אותו.')}</div>`,
-    mount: followLive,
+    mount() {
+      // There is nothing more to open, so seeing it here is reading it
+      if (news && document.visibilityState === 'visible') markNoticesRead(side).then(refreshInbox).catch(console.error);
+      return followLive();
+    },
   };
 }
 
@@ -105,19 +122,23 @@ export async function chat({ id }: Params): Promise<Screen> {
         travel(box, 0, scrollY - before);
       };
       requestAnimationFrame(toEnd);
+      /** Written and not stored yet. They go one after the other, so a quick second message needs no second tap. */
+      const waiting: string[] = [];
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const body = box.value.trim();
         if (!body) return;
+        waiting.push(body);
+        write(''); // free for the next message at once
+        box.focus();
         void run(form.querySelector('button'), async () => {
-          // The box is free for the next message at once; what was not sent comes back
-          write('');
-          box.focus();
           try {
-            const sent = await sendMessage(pid, body);
-            if (!list.some((m) => m.id === sent.id)) show([...list, sent], true);
+            for (; waiting.length; waiting.shift()) {
+              const sent = await sendMessage(pid, waiting[0]!);
+              if (!list.some((m) => m.id === sent.id)) show([...list, sent], true);
+            }
           } catch (error) {
-            write(box.value ? `${body}\n${box.value}` : body);
+            write([...waiting.splice(0), box.value].filter(Boolean).join('\n')); // what was not sent comes back
             throw error;
           }
         });
@@ -137,6 +158,7 @@ export async function chat({ id }: Params): Promise<Screen> {
       return onLive(async () => {
         const fresh = await messages(pid).catch(() => list);
         if (!root.isConnected) return;
+        if (!fresh.length) return void go('/chats', true); // the other side deleted its account; the list says so
         if (lastId(fresh) > lastId(list)) {
           const news = fresh.filter((m) => m.id > lastId(list));
           show(fresh, innerHeight + scrollY > document.documentElement.scrollHeight - 160);

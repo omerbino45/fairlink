@@ -1,7 +1,7 @@
 /** Small text helpers. Numbers and Latin words inside Hebrew get invisible direction marks, so nothing flips order. */
 
 /** Keeps a run left-to-right: hour ranges, sizes, phones, @names. */
-export const ltr = (text: string): string => (text ? `\u2066${text}\u2069` : '');
+export const ltr = (text: string): string => (text ? `\u2066${text.replace(/–/g, '\u2060–\u2060')}\u2069` : ''); // \u2060: "10:00–16:00" is never split between two lines
 /**
  * Isolates a piece of text from the text around it. Anything with Hebrew, or built from isolated pieces, reads
  * right-to-left even when it starts with a Latin letter ("M · ביתן"); the rest follows its own first letter.
@@ -26,4 +26,4 @@ export const handle = (instagram: string): string => instagram.trim().replace(/^
 export const instagramUrl = (name: string): string => `https://www.instagram.com/${encodeURIComponent(handle(name))}/`;
 
 /** Removes the direction marks, for text that leaves the app (WhatsApp, clipboard). */
-export const plain = (text: string): string => text.replace(/[\u2066-\u2069]/g, '');
+export const plain = (text: string): string => text.replace(/[\u2060\u2066-\u2069]/g, '');

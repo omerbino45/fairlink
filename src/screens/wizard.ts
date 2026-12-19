@@ -6,7 +6,7 @@
 import { createFair, deleteDraft, getFair, NO_PAY, payDetails, saveFair, savePayDetails, saveTypes, setFairStatus, typeIsReady, type FairDraft } from '../api/fairs';
 import { session } from '../api/session';
 import { ALL_CITIES, CATEGORIES, lookupCity, REGIONS } from '../data/constants';
-import { fairState, whenWhere } from '../domain/fairs';
+import { endsBeforeStart, fairState, whenWhere } from '../domain/fairs';
 import { questionProblem, uid } from '../domain/questions';
 import type { Block, Fair, PayDetails, StallType } from '../domain/types';
 import { today } from '../lib/dates';
@@ -14,7 +14,7 @@ import { find, flag, html, on, webLink, type Html } from '../lib/html';
 import { icon } from '../lib/icons';
 import { Outdated, UserError } from '../lib/supabase';
 import { beforeLeave, forgetGuard, go, Redirect, refresh, up, type Params, type Screen } from '../nav';
-import { actions, backLink, checkedOf, complain, coverArt, field, isPhone, pillChecks, point, showError } from '../ui/kit';
+import { actions, backLink, checkedOf, complain, coverArt, field, isMobile, pillChecks, point, showError } from '../ui/kit';
 import { mountSinglePhoto, uploading, uploadsDone } from '../ui/photoPicker';
 import { askToLeave, confirmSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
@@ -62,13 +62,14 @@ export function missing(fair: Fair, pay: PayDetails): { step: StepId; text: stri
   if (!fair.startDate) out.push({ step: 'details', text: 'תאריך' });
   else if ((fair.endDate ?? fair.startDate) < today()) out.push({ step: 'details', text: 'תאריך שעוד לא עבר' });
   if (!fair.city.trim() || !fair.region) out.push({ step: 'details', text: 'עיר ואזור' });
+  if (endsBeforeStart(fair)) out.push({ step: 'details', text: 'שעת סיום שאחרי ההתחלה' });
   if (fair.externalUrl) {
     if (!webLink(fair.externalUrl)) out.push({ step: 'page', text: 'קישור תקין להרשמה' });
     return out;
   }
   if (!fair.types.some(typeIsReady)) out.push({ step: 'page', text: 'סוג דוכן אחד לפחות' });
   if (fair.questions.some((q) => questionProblem(q))) out.push({ step: 'questions', text: 'שאלה שלא הושלמה' });
-  if (pay.payApp && !isPhone(pay.payPhone)) out.push({ step: 'publish', text: 'מספר טלפון לתשלום' });
+  if (pay.payApp && !isMobile(pay.payPhone)) out.push({ step: 'publish', text: 'מספר נייד לתשלום' });
   if (fair.status === 'draft' && pay.payDue && pay.payDue < today()) out.push({ step: 'publish', text: 'תאריך לתשלום שעוד לא עבר' });
   return out;
 }
@@ -199,9 +200,14 @@ export async function wizard({ id, step: stepId }: Params): Promise<Screen> {
     else if (step!.id === 'publish') await savePayDetails(fair.id, pay);
     else {
       await saveFair(fair.id, { blocks, externalUrl: webLink(fair.externalUrl) }, !published);
-      const now = fair.types.map((t) => t.id);
-      await saveTypes(fair.id, fair.types, savedTypes.filter((t) => !now.includes(t)));
-      savedTypes = fair.types.map((t) => t.id).filter((t) => t > 0);
+      const types = [...fair.types]; // as they are now: one that is taken off while this runs is deleted by the next save
+      const gone = savedTypes.filter((id) => !types.some((t) => t.id === id));
+      try {
+        await saveTypes(fair.id, types, gone);
+        savedTypes = [];
+      } finally {
+        savedTypes = [...new Set([...savedTypes, ...types.map((t) => t.id).filter((id) => id > 0)])]; // also after a save that stopped in the middle
+      }
     }
   }
   /** Saves one after the other, so a slow save never overwrites a newer one. */
@@ -272,7 +278,7 @@ export async function wizard({ id, step: stepId }: Params): Promise<Screen> {
         if (!gap) return;
         const names: Record<string, string> = {
           'שם היריד': 'title', תאריך: 'startDate', 'תאריך שעוד לא עבר': 'startDate', 'עיר ואזור': fair.city ? 'region' : 'city',
-          'מספר טלפון לתשלום': 'payPhone', 'תאריך לתשלום שעוד לא עבר': 'payDue', 'קישור תקין להרשמה': 'externalUrl',
+          'מספר נייד לתשלום': 'payPhone', 'שעת סיום שאחרי ההתחלה': 'endTime', 'תאריך לתשלום שעוד לא עבר': 'payDue', 'קישור תקין להרשמה': 'externalUrl',
         };
         complain(root, names[gap.text] ?? '', `חסר: ${gap.text}.`);
       };

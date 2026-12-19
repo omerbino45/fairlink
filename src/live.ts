@@ -44,6 +44,13 @@ export function onLive(listener: () => void): () => void {
   return () => changeListeners.delete(listener);
 }
 
+const freedListeners = new Set<(fairId: number, spotId: string) => void>();
+/** Called when a spot on any map is freed. The reading rules cannot check a row that is gone, so everybody hears its key, and nothing else. */
+export function onSpotFreed(listener: (fairId: number, spotId: string) => void): () => void {
+  freedListeners.add(listener);
+  return () => freedListeners.delete(listener);
+}
+
 function startLive(): void {
   if (channel || !maybeSession()?.profile) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +61,9 @@ function startLive(): void {
   channel = supabase
     .channel('conversations')
     .on('postgres_changes', { event: 'INSERT', schema: 'app', table: 'messages' }, changed)
+    .on('postgres_changes', { event: 'INSERT', schema: 'app', table: 'notices' }, changed)
+    .on('postgres_changes', { event: 'INSERT', schema: 'app', table: 'map_assignments' }, changed) // a spot on the map has no message
+    .on('postgres_changes', { event: 'DELETE', schema: 'app', table: 'map_assignments' }, ({ old }) => freedListeners.forEach((f) => f(Number(old.fair_id), String(old.spot_id))))
     // The line is open, for the first time or again after it was lost. Nobody tells us what was sent until now, so we look.
     .on('system', {}, (said: { extension?: string; status?: string }) => {
       if (said.extension === 'postgres_changes' && said.status === 'ok') void refreshInbox().then(() => newest() !== seen && tellScreens(), () => {});

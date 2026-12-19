@@ -120,6 +120,45 @@ test('signing up survives a failed save, and the news arrives without a reload',
   await expect(page.getByText('הפקות הרשמה')).toBeVisible();
 });
 
+test('a spot on the map reaches the stall without a reload, and so does a move', async ({ browser }) => {
+  const { producer, stall, s } = await pair(browser, 'שיבוץ');
+  const fair = await makeFair(producer, 'יריד שיבוץ');
+  const id = await ask(stall, fair);
+  await must(producer.db.rpc('answer', { p_id: id, p_approve: true }));
+  const spot = (n: number) => ({ id: `s${n}`, label: String(n), type: null, x: n * 4, y: 2, w: 2, h: 2 });
+  await must(producer.db.rpc('save_map', { p_fair: fair, p_layout: { w: 20, h: 24, areas: [], spots: [spot(1), spot(2)] } }).then((r) => ({ ...r, data: true })));
+  const put = (n: number) => must(producer.db.rpc('assign_spot', { p_fair: fair, p_spot: `s${n}`, p_id: id }).then((r) => ({ ...r, data: true })));
+  const opened = s.waitForEvent('websocket', (ws) => ws.url().includes('realtime')).then((ws) => ws.waitForEvent('framereceived', (f) => String(f.payload).includes('postgres_changes') && String(f.payload).includes('"ok"')));
+  await s.goto('/my');
+  await expect(s.getByText('אושרת, עוד לא שילמת')).toBeVisible();
+  await opened;
+  await put(1);
+  await s.getByRole('link', { name: 'מקום 1 במפה' }).click();
+  await expect(s.locator('.card--call .title')).toHaveText('1');
+  await put(2);
+  await expect(s.locator('.card--call .title')).toHaveText('2');
+  await must(producer.db.from('map_assignments').delete().eq('fair_id', fair).eq('spot_id', 's2').select('spot_id'));
+  await expect(s.getByText('עוד לא נקבע לך מקום ביריד.')).toBeVisible();
+});
+
+test('whoever was slower is told what happened meanwhile', async ({ browser }) => {
+  const { producer, stall, s } = await pair(browser, 'איטי');
+  const fair = await makeFair(producer, 'יריד איטי');
+  const id = await ask(stall, fair);
+  await s.goto('/my');
+  await button(s, 'ביטול בקשה').click();
+  await must(producer.db.rpc('answer', { p_id: id, p_approve: true }));
+  await button(dialog(s), 'ביטול הבקשה').click();
+  await expect(s.locator('.toast')).toHaveText('ההשתתפות כבר אושרה, אז צריך לכתוב סיבה לביטול.');
+  await s.locator('[data-do=pay]').click();
+  await expect(dialog(s)).toContainText('שילמתי');
+  await must(producer.db.rpc('cancel', { p_id: id, p_reason: 'אין מקום' }));
+  await button(dialog(s), 'שילמתי').click();
+  await expect(s.locator('.toast')).toHaveText('ההשתתפות בוטלה בינתיים.');
+  await expect(s.getByText('אין לך כרגע ירידים קרובים.')).toBeVisible();
+  expect((await participation(id)).payment).toBe('unpaid');
+});
+
 test('what is sent while the live line is still opening is not missed', async ({ browser }) => {
   const { producer, stall, s } = await pair(browser, 'קו איטי');
   const fair = await makeFair(producer, 'יריד קו איטי');
@@ -176,6 +215,18 @@ test('saving waits for pictures that are still on their way', async ({ browser }
   expect(Math.min(...pixel)).toBeGreaterThan(245);
 });
 
+test('"other" without a word is not saved as if nothing was chosen', async ({ browser }) => {
+  const { stall, s } = await pair(browser, 'אחר');
+  await s.goto('/profile/edit');
+  await s.locator('[data-other]').check({ force: true });
+  await button(s, 'שמירת השינויים').click();
+  await expect(s.getByText('צריך לכתוב איזו קטגוריה')).toBeVisible();
+  await s.getByLabel('קטגוריה אחרת').fill('צעצועים מעץ');
+  await button(s, 'שמירת השינויים').click();
+  await expect(s.getByText('הפרופיל נשמר')).toBeVisible();
+  expect(await must(stall.db.from('stalls').select('category_other').eq('owner_id', stall.userId).single())).toEqual({ category_other: 'צעצועים מעץ' });
+});
+
 test('a slow cover does not undo what was written in the next step', async ({ browser }) => {
   const producer = await person(browser);
   await becomeProducer(producer, 'הפקות שער');
@@ -199,6 +250,31 @@ test('a slow cover does not undo what was written in the next step', async ({ br
   expect(fair!.cover).toContain('/stall-photos/');
   expect(fair!.blocks[0].text).toBe('הטקסט שלי');
   expect(fair!.stall_types).toEqual([{ name: 'ביתן', price: 600 }]);
+});
+
+test('a stall type taken off while the draft is being saved is gone from the fair too', async ({ browser }) => {
+  const producer = await person(browser);
+  await becomeProducer(producer, 'הפקות סוגים');
+  const { page } = producer;
+  await page.goto('/fair/new');
+  await page.getByLabel('שם היריד').fill('יריד סוגים');
+  await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(30));
+  await page.getByLabel('עיר', { exact: true }).fill('חיפה');
+  await button(page, 'המשך').click();
+  await button(page, /^סוגי דוכנים/).first().click();
+  await page.route(API + 'stall_types*', slow(600));
+  for (const [i, name] of ['נשאר', 'יורד'].entries()) {
+    if (i) await button(page, '+ סוג דוכן נוסף').click();
+    await page.locator('[data-t=name]').nth(i).fill(name);
+    await page.locator('[data-t=price]').nth(i).fill('100');
+  }
+  await page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('stall_types') && r.postData()!.includes('יורד'));
+  await button(page, 'מחיקה').nth(1).click(); // its row is on the way to the database right now
+  await expect(page.locator('[data-t=name]')).toHaveCount(1);
+  await button(page, 'המשך').click();
+  await expect(page.getByRole('heading', { name: 'מה חשוב לך לדעת על הדוכן?' })).toBeVisible();
+  const [fair] = await must(producer.db.from('fairs').select('stall_types(name)').eq('title', 'יריד סוגים'));
+  expect(fair!.stall_types).toEqual([{ name: 'נשאר' }]);
 });
 
 /* ---------- two people at once ---------- */
@@ -321,8 +397,19 @@ test('a conversation never loses words: while sending, when sending fails, when 
   await box.fill('שנייה');
   await expect(s.locator('.msg--mine')).toHaveText(/ראשונה/);
   await expect(box).toHaveValue('שנייה');
+
+  // three quick ones while the first is still on its way: all of them go, in order
+  await box.fill('אחת');
+  await button(s, 'שליחה').click();
+  await box.fill('שתיים');
+  await box.press('Enter').then(() => button(s, 'שליחה').click()); // Enter sends only where there is a keyboard
+  await box.fill('שלוש');
+  await button(s, 'שליחה').click();
+  await expect(box).toHaveValue('');
+  await expect(s.locator('.msg--mine')).toHaveText([/ראשונה/, /אחת/, /שתיים/, /שלוש/]);
   await s.unroute(API + 'rpc/send_message');
 
+  await box.fill('שנייה');
   await s.route(API + 'rpc/send_message', fail);
   await button(s, 'שליחה').click();
   await expect(s.getByText('משהו השתבש')).toBeVisible();
@@ -577,6 +664,30 @@ test('the map: a name typed and then a drag, an occupied spot, and leaving witho
   await button(p, 'מחיקה').click();
   await expect(p.getByText('במקום 1 עומד דוכן')).toBeVisible();
   await expect(p.getByRole('button', { name: /מקום 1/ })).toBeVisible();
+
+  // A keyboard presses a place without a pointer
+  await p.locator('.map-area').focus();
+  await p.keyboard.press('Enter');
+  await expect(p.getByLabel('שם האזור')).toHaveValue('במה מרכזית');
+  await p.getByLabel('שם האזור').fill('כניסה');
+  // The last message does not lie over the buttons of the panel that opens now
+  await p.locator('[data-place]').filter({ hasText: '1' }).focus();
+  await p.keyboard.press('Enter');
+  await button(p, 'מחיקה').click();
+  await expect(p.locator('.toast')).toHaveText(/במקום 1 עומד דוכן/);
+  await p.goBack();
+  await expect(button(dialog(p), 'לצאת בלי לשמור')).toBeVisible();
+  await expect(p.locator('.toast')).toHaveCount(0, { timeout: 1500 });
+  await button(dialog(p), 'לצאת בלי לשמור').click();
+
+  // Nothing is offered for a fair that was cancelled
+  await must(producer.db.rpc('set_fair_status', { p_fair: fair, p_status: 'cancelled' }).then((r) => ({ ...r, data: true })));
+  await p.goto(`/manage/${fair}`);
+  await expect(p.getByText('דוכן מפה')).toBeVisible();
+  await expect(button(p, /שיתוף/)).toHaveCount(0);
+  await expect(p.getByRole('link', { name: 'הודעת פתיחה לקבוצה' })).toHaveCount(0);
+  await p.goto('/my');
+  await expect(p.getByText('אין לך כרגע ירידים קרובים.')).toBeVisible();
 });
 
 test('a role that somebody counts on stays', async ({ browser }) => {

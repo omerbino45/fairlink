@@ -71,3 +71,4 @@ export async function messages(participationId: number): Promise<Message[]> {
 export const sendMessage = async (participationId: number, body: string): Promise<Message> =>
   fromRow(await take(supabase.rpc('send_message', { p_id: participationId, p_body: body })));
 export const markRead = (participationId: number) => take(supabase.rpc('mark_read', { p_id: participationId }));
+export const markNoticesRead = (side: Role = role()) => take(supabase.rpc('mark_notices_read', { p_side: side }));

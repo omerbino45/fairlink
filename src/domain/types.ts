@@ -155,7 +155,10 @@ export interface Change {
 
 export type MessageKind =
   | 'text' | 'requested' | 'invited' | 'approved' | 'declined' | 'cancelled'
-  | 'paid_reported' | 'paid' | 'unpaid' | 'fair_changed' | 'fair_cancelled';
+  | 'paid_reported' | 'paid' | 'unpaid' | 'fair_changed' | 'fair_cancelled'
+  | NoticeKind;
+/** The other side deleted its account, and the conversation is gone with it. */
+export type NoticeKind = 'stall_left' | 'fair_gone';
 
 export interface Message {
   id: number;
@@ -163,12 +166,23 @@ export interface Message {
   side: Role;
   kind: MessageKind;
   body: string;
-  data: { type?: string; price?: number | null; auto?: boolean; reason?: string; changes?: Change[] };
+  data: { type?: string; price?: number | null; auto?: boolean; reason?: string; changes?: Change[] } & NoticeData;
   createdAt: string;
 }
 
-/** The newest message of a conversation, and what is unread in it. */
-export interface InboxRow extends Omit<Message, 'id'> {
+export interface NoticeData {
+  /** The stall that left. */
+  name?: string;
+  fair?: string;
+  fairId?: number | null;
+  date?: string;
+  spot?: string | null;
+  payment?: Participation['payment'];
+}
+
+/** The newest message of a conversation, and what is unread in it. A notice has no conversation. */
+export interface InboxRow extends Omit<Message, 'id' | 'participationId'> {
+  participationId: number | null;
   unread: number;
   changes: Change[] | null;
   changedAt: string | null;

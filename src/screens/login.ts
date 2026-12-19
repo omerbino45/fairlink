@@ -14,12 +14,9 @@ export async function login(): Promise<Screen> {
         <div class="cover cover--login">${coverArt}</div>
         <div class="flex flex-col gap-2 text-center">
           <h1 class="title">FairLink</h1>
-          <p class="muted">דוכנים מוצאים ירידים. מפיקים מוצאים דוכנים.</p>
+          <p class="muted">מחברים בין בעלי דוכנים למפיקי ירידים</p>
         </div>
-        <div class="flex flex-col gap-3">
-          <button type="button" class="btn btn--line" data-do="google">${GOOGLE}התחברות עם גוגל</button>
-          <p class="hint text-center">גוגל משמשת רק לכניסה. את הפרופיל ממלאים לבד.</p>
-        </div>
+        <button type="button" class="btn btn--line" data-do="google">${GOOGLE}התחברות עם גוגל</button>
         ${import.meta.env.DEV &&
         html`<form class="panel flex flex-col gap-2" data-dev>
           <p class="hint">כניסה לפיתוח בלבד. לא קיימת באתר.</p>

@@ -8,6 +8,16 @@ const pc = (part: number, whole: number) => `${((part / whole) * 100).toFixed(3)
 const placeStyle = (p: Place, map: Pick<MapLayout, 'w' | 'h'>): string =>
   `left:${pc(p.x, map.w)};top:${pc(p.y, map.h)};width:${pc(p.w, map.w)};height:${pc(p.h, map.h)}`;
 
+/** "אתם כאן" never covers the number of the spot: to its right, to its left near the edge, or under it when both sides are full. */
+const HERE = 5; // the room it needs, in metres
+function hereStyle(own: Place, map: Pick<MapLayout, 'w' | 'h'>): string {
+  const middle = `top:${pc(own.y + own.h / 2 - 0.5, map.h)}`;
+  if (own.x + own.w + HERE <= map.w) return `left:${pc(own.x + own.w + 0.4, map.w)};${middle}`;
+  if (own.x >= HERE) return `right:${pc(map.w - own.x + 0.4, map.w)};${middle}`;
+  const under = own.y + own.h + 2 <= map.h;
+  return `left:${pc(own.x, map.w)};${under ? `top:${pc(own.y + own.h + 0.4, map.h)}` : `bottom:${pc(map.h - own.y + 0.4, map.h)}`}`;
+}
+
 interface Options {
   types: readonly StallType[];
   /** A stall's own spot: marked "אתם כאן", and the others step back. */
@@ -38,7 +48,7 @@ export function mapView(map: MapLayout, o: Options): Html {
         const state = o.assigned ? (who ? 'תפוס' : 'פנוי') : '';
         return html`<button type="button" class="${cls}" data-place="${s.id}" aria-label="מקום ${s.label} ${state}" style="${placeStyle(s, map)}">${text}</button>`;
       })}
-      ${own && html`<span class="map-here" dir="rtl" style="left:${pc(Math.min(own.x + own.w + 0.4, map.w - 5), map.w)};top:${pc(own.y + own.h / 2 - 0.5, map.h)}">אתם כאן</span>`}
+      ${own && html`<span class="map-here" dir="rtl" style="${hereStyle(own, map)}">אתם כאן</span>`}
     </div></div>
     <p class="flex flex-wrap gap-x-4 gap-y-1 pt-2 small">
       ${o.types.filter((t) => map.spots.some((s) => s.type === t.id)).map((t) => html`<span class="flex items-center gap-1.5 ${toneOf(t.id, o.types)}"><span class="map-swatch"></span>${t.code && iso(t.code)} ${t.name}</span>`)}
