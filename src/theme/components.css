@@ -707,6 +707,8 @@ input[type='checkbox'] {
   max-width: 40rem;
   max-height: 92dvh;
   overflow-y: auto;
+  scrollbar-width: thin; /* a computer with a mouse: the wide one covers the round corners */
+  scrollbar-color: var(--line-strong) transparent;
   overscroll-behavior: contain;
   background: var(--ground);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;

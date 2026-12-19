@@ -31,14 +31,17 @@ function bar(fair: Fair, mine: Participation | null): Html | undefined {
   if (mine?.status === 'pending')
     return mine.initiatedBy === 'stall'
       ? html`<div class="flex items-center gap-3"><span class="flex-1">${chip(statusChip(mine, 'stall'), mine.id)}</span>${chatLink}</div>`
-      : html`<div class="flex items-center gap-2">${
+      : html`<div class="flex flex-wrap items-center gap-2">${
           soldOut(fair)
-            ? html`<span class="flex-1 small">הוזמנת, אבל כל סוגי הדוכנים אזלו</span>${chatLink}`
+            ? html`<span class="w-full sm:w-auto sm:flex-1 small">הוזמנת, אבל כל סוגי הדוכנים אזלו</span>${chatLink}`
             : html`<button type="button" class="btn btn--main flex-1" data-do="apply">הוזמנת · לבחירת דוכן</button>`
-        }<button type="button" class="btn btn--quiet" data-do="decline">לא מתאים לי</button></div>`;
-  if (mine?.status === 'approved')
-    return html`<div class="flex items-center gap-2"><span class="flex-1">${chip(statusChip(mine, 'stall'), mine.id)}</span>${chatLink}
-      ${needsPayment(mine) && stallBucket(mine, fair) === 'you' && html`<button type="button" class="btn btn--main" data-do="pay">לתשלום ${shekels(mine.price!)}</button>`}</div>`;
+        }<button type="button" class="btn btn--quiet grow sm:grow-0" data-do="decline">לא מתאים לי</button></div>`;
+  if (mine?.status === 'approved') {
+    const pays = needsPayment(mine) && stallBucket(mine, fair) === 'you';
+    // On a phone there is no room for the chip next to two buttons
+    return html`<div class="flex flex-wrap items-center gap-2"><span class="${pays ? 'w-full sm:w-auto sm:flex-1' : 'flex-1'}">${chip(statusChip(mine, 'stall'), mine.id)}</span>${chatLink}
+      ${pays && html`<button type="button" class="btn btn--main flex-1 sm:flex-none" data-do="pay">לתשלום ${shekels(mine.price!)}</button>`}</div>`;
+  }
 
   if (state === 'closed') return shut('ההרשמה סגורה');
   if (fair.externalUrl) return html`<a class="btn btn--main w-full" href="${webLink(fair.externalUrl)}" target="_blank" rel="noopener noreferrer">בקשה להצטרף</a><p class="hint text-center pt-1">נפתח הטופס של המפיק</p>`;

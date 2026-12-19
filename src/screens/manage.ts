@@ -94,9 +94,9 @@ export async function manageStalls({ id }: Params): Promise<Screen> {
         : lines.length ? html`<div class="flex flex-col gap-3" data-list>${list()}</div>` : empty('עוד אין דוכנים ביריד הזה. אפשר לשתף את הקישור, או להזמין דוכנים מהבית.', html`<a class="link" href="/">לדוכנים שמתאימים לך</a>`)}
       ${summary.length > 0 && html`<section class="card card--pad flex flex-col gap-2"><h2 class="over">סיכום התשובות של המאושרים</h2>${summary.map((s) => html`<p>${s.question} <span class="strong">${s.counts.map((c) => `${c.value} ${c.n}`).join(' · ')}</span></p>`)}</section>`}
       <div class="flex flex-col gap-2">
-        <button type="button" class="btn btn--line" data-do="share">${icon('share')}שיתוף קישור ליריד</button>
+        ${fairIsLive(fair) && html`<button type="button" class="btn btn--line" data-do="share">${icon('share')}שיתוף קישור ליריד</button>`}
         ${phones.length > 0 && html`<div class="flex flex-wrap gap-2"><button type="button" class="btn btn--quiet btn--s flex-1" data-do="phones">${icon('copy')}העתקת הטלפונים (${phones.length})</button>
-          <a class="btn btn--quiet btn--s flex-1" href="${whatsappLink('', groupMessage(fair, approved, details?.payText ?? ''))}" target="_blank" rel="noopener noreferrer">${WHATSAPP_ICON}הודעת פתיחה לקבוצה</a></div>`}</div></div>`,
+          ${fairIsLive(fair) && html`<a class="btn btn--quiet btn--s flex-1" href="${whatsappLink('', groupMessage(fair, approved, details?.payText ?? ''))}" target="_blank" rel="noopener noreferrer">${WHATSAPP_ICON}הודעת פתיחה לקבוצה</a>`}</div>`}</div></div>`,
     mount(root) {
       on(root, 'click', '[data-pick]', (el) => {
         Object.assign(chosen, { [el.dataset.pick!]: el.dataset.value });
@@ -198,14 +198,15 @@ export async function manageMap({ id }: Params): Promise<Screen> {
     body: html`<div class="flex flex-col gap-4">${head(fair, 'map', all.filter((p) => waitsForProducer(p)).length)}
       ${map.spots.length || map.areas.length
         ? html`<div>${mapView(map, { types: fair.types, assigned: spots, mode: 'pick' })}</div>
-            ${homeless.length > 0 && html`<p class="panel"><span class="strong">עוד אין להם מקום: </span>${homeless.map((p) => p.stall.name).join(', ')}</p>`}
+            ${homeless.length > 0 && fairIsLive(fair) && html`<p class="panel"><span class="strong">עוד אין להם מקום: </span>${homeless.map((p) => p.stall.name).join(', ')}</p>`}
             ${fair.status !== 'cancelled' && html`<a class="btn btn--line" href="/manage/${fair.id}/map/edit">עריכת המפה</a>`}
             ${fairIsLive(fair) && html`<label class="flex items-center gap-3 min-h-[2.75rem]"><input type="checkbox" data-visible ${flag(visible, 'checked')}><span><span class="strong block">להציג את המפה בעמוד היריד</span><span class="hint">דוכנים רואים את המקומות, לא מי עומד איפה</span></span></label>`}`
         : empty('עוד אין מפה ליריד הזה. היא לא חובה.', fairIsLive(fair) ? html`<a class="btn btn--main" href="/manage/${fair.id}/map/edit">בניית מפה</a>` : undefined)}</div>`,
     mount(root) {
       on(root, 'click', '[data-place]', (el) => {
         const spot = map.spots.find((s) => s.id === el.dataset.place);
-        if (spot) spotSheet(fair, spot, spots.find((a) => a.spotId === spot.id), all, homeless);
+        const here = spots.find((a) => a.spotId === spot?.id);
+        if (spot && (here || fair.status !== 'cancelled')) spotSheet(fair, spot, here, all, homeless);
       });
       on(root, 'change', '[data-visible]', (el) => {
         const on = (el as HTMLInputElement).checked;
@@ -235,7 +236,7 @@ export async function managePage({ id }: Params): Promise<Screen> {
     title: `עמוד · ${fair.title}`,
     tab: 'fairs',
     body: html`<div class="flex flex-col gap-4">${head(fair, 'page', waiting)}
-      <div class="flex gap-2"><a class="btn btn--line flex-1" href="/fair/${fair.id}">איך זה נראה לדוכנים</a><button type="button" class="btn btn--quiet" data-do="share" aria-label="שיתוף קישור ליריד">${icon('share')}</button></div>
+      <div class="flex gap-2"><a class="btn btn--line flex-1" href="/fair/${fair.id}">איך זה נראה לדוכנים</a>${live && html`<button type="button" class="btn btn--quiet" data-do="share" aria-label="שיתוף קישור ליריד">${icon('share')}</button>`}</div>
       ${live &&
       html`<section class="flex flex-col gap-2"><h2 class="over">עריכה</h2><div class="card rows">
           ${edit('details', 'פרטים', 'שם, תאריך, שעות, מקום ותמונה')}${edit('page', fair.externalUrl ? 'קישור להרשמה' : 'עמוד היריד', fair.externalUrl ? 'הטופס או האתר שלך' : 'קוביות וסוגי דוכנים')}

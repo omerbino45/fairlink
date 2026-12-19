@@ -3,6 +3,7 @@ import { icon } from '../lib/icons';
 import { catchUp } from '../nav';
 import { run } from './kit';
 import { leave } from './motion';
+import { clearToast } from './toast';
 
 export interface Sheet {
   el: HTMLElement;
@@ -63,6 +64,7 @@ export function addLayer(back: HTMLElement, el: HTMLElement, layer: Layer): () =
 
 /** A panel that slides up over the screen. Closes with the button, the dark area, Escape or a pull down. */
 export function openSheet(title: string, body: Html, options: { sub?: string; onClose?: () => void } = {}): Sheet {
+  clearToast(); // it would lie over the buttons of the sheet
   const back = element(html`
     <div class="sheet-back">
       <div class="sheet-dim"></div>
@@ -152,6 +154,7 @@ export function confirmSheet(q: Question): void {
       <button type="button" class="btn btn--${q.tone ?? 'main'}" data-yes>${q.confirm}</button>`,
   );
   const yes = find<HTMLButtonElement>(sheet.el, '[data-yes]');
+  sheet.el.querySelector('textarea')?.addEventListener('input', () => (find(sheet.el, '[data-error]').hidden = true));
   yes.addEventListener('click', () => {
     const text = sheet.el.querySelector('textarea')?.value.trim() ?? '';
     const error = find(sheet.el, '[data-error]');

@@ -12,7 +12,7 @@ describe('dates', () => {
     expect(shortDay('2026-03-13', '2026-12-18')).toBe('13.3.2026');
   });
   it('writes hours', () => {
-    expect(hoursText('10:00:00', '16:00:00').replace(/[\u2066-\u2069]/g, '')).toBe('10:00–16:00');
+    expect(hoursText('10:00:00', '16:00:00').replace(/[\u2060\u2066-\u2069]/g, '')).toBe('10:00–16:00');
     expect(hoursText('10:00', null)).toBe('10:00');
     expect(hoursText(null, null)).toBe('');
   });

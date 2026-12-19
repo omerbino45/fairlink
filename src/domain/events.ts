@@ -44,6 +44,12 @@ export function eventText(m: Pick<Message, 'side' | 'kind' | 'data'>, reader: Ro
       return (m.data.changes ?? []).map((c) => { const t = changeText(c); return `${t.title}: ${t.now}`; }).join(' · ') || 'פרטי היריד השתנו';
     case 'fair_cancelled':
       return 'היריד בוטל';
+    case 'stall_left': {
+      const paid = { paid: `סומן שהוא שילם ${price}.`, reported: `הוא דיווח ששילם ${price}.`, unpaid: '' }[m.data.payment ?? 'unpaid'];
+      return ['הדוכן מחק את החשבון, וההשתתפות שלו בוטלה.', m.data.spot && `מקום ${iso(m.data.spot)} במפה התפנה.`, paid].filter(Boolean).join(' ');
+    }
+    case 'fair_gone':
+      return 'היריד בוטל, והמפיק מחק את החשבון.';
     default:
       return '';
   }

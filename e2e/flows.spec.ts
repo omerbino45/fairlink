@@ -1,6 +1,6 @@
 /** Everything around the main journey: invitations, both roles, external fairs, closing and cancelling, the profile. */
 import { expect, test } from '@playwright/test';
-import { becomeProducer, becomeStall, cleanUp, fillStall, makeFair, person } from './helpers';
+import { becomeProducer, becomeStall, cleanUp, daysAhead, fillStall, makeFair, person } from './helpers';
 
 test.afterEach(cleanUp);
 const stamp = () => crypto.randomUUID().slice(0, 6);
@@ -178,4 +178,33 @@ test('a draft is kept, continued and deleted', async ({ browser }) => {
   await page.getByRole('button', { name: 'מחיקה', exact: true }).click();
   await expect(page.getByText('עוד אין לך ירידים')).toBeVisible();
   expect(producer.errors).toEqual([]);
+});
+
+test('a fair cannot end before it starts, and Bit needs a mobile number', async ({ browser }) => {
+  const { page, errors } = await person(browser).then(async (p) => (await becomeProducer(p, 'הפקות שעות'), p));
+  await page.getByRole('link', { name: '+ יריד חדש' }).click();
+  await page.getByLabel('שם היריד').fill('יריד ערב');
+  await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(20));
+  await page.getByLabel('עיר', { exact: true }).fill('חיפה');
+  await page.getByLabel('משעה').fill('17:00'); // the end is still 16:00, which is what a new fair starts with
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await expect(page.getByText('חסר: שעת סיום שאחרי ההתחלה.')).toBeVisible();
+  await expect(page.getByLabel('עד שעה')).toBeFocused();
+  await page.getByLabel('עד שעה').fill('01:00'); // into the night is fine
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await expect(page).toHaveURL(/\/edit\/page$/);
+
+  await page.getByRole('button', { name: /^סוגי דוכנים/ }).click();
+  await page.getByLabel('שם הסוג').fill('שולחן');
+  await page.getByLabel('מחיר').fill('300');
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await page.getByRole('button', { name: 'המשך' }).click();
+  await page.getByText('ביט או PayBox לפי מספר טלפון').click();
+  await page.getByLabel('מספר טלפון לתשלום').fill('03-5555555');
+  await page.getByRole('button', { name: 'פרסום היריד' }).click();
+  await expect(page.getByText('חסר: מספר נייד לתשלום.')).toBeVisible();
+  await page.getByLabel('מספר טלפון לתשלום').fill('050-5555555');
+  await page.getByRole('button', { name: 'פרסום היריד' }).click();
+  await expect(page.getByText('פתוח להרשמה')).toBeVisible();
+  expect(errors).toEqual([]);
 });

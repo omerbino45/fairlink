@@ -95,6 +95,52 @@ test('turned on its side: what was typed stays, and the panel scrolls instead of
   for (const x of [producer, stall]) expect(x.errors).toEqual([]);
 });
 
+test('the bar of a fair fits on a small phone, whatever happens between the two @layout', async ({ browser }) => {
+  const [producer, stall] = await Promise.all([person(browser), person(browser)]);
+  await Promise.all([becomeProducer(producer, 'הפקות פס'), becomeStall(stall, 'דוכן פס')]);
+  const { page } = stall;
+  await page.getByRole('heading', { name: 'ירידים שמחפשים דוכנים' }).waitFor();
+  const size = page.viewportSize()!;
+  if (size.width < 600) await page.setViewportSize({ width: 320, height: 640 });
+  const { data: me } = await stall.db.from('stalls').select('id').eq('owner_id', stall.userId).single();
+  const prices = { price: 1250 };
+  const look = async (fair: number, text: string | RegExp) => {
+    await page.goto(`/fair/${fair}`);
+    await expect(page.locator('.bar')).toContainText(text);
+    await expectFits(page);
+    // The end of the page is not hidden behind the bar. Measured in one go: the news of what just happened may redraw the page
+    const hidden = () =>
+      page.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight);
+        const [end, bar] = [document.querySelector('main > :last-child'), document.querySelector('.bar')];
+        return end && bar ? end.getBoundingClientRect().bottom - bar.getBoundingClientRect().top : Infinity;
+      });
+    await expect.poll(hidden).toBeLessThanOrEqual(1);
+  };
+  const fair = await makeFair(producer, 'יריד פס');
+  expect((await producer.db.from('stall_types').update(prices).eq('fair_id', fair).select('id')).error).toBeNull();
+  const { data: types } = await stall.db.from('stall_types').select('id').eq('fair_id', fair).order('position');
+  await look(fair, 'בקשה להצטרף');
+  const asked = await stall.db.rpc('request_join', { p_fair: fair, p_type: types![0]!.id, p_answers: [], p_photos: [], p_note: '' });
+  await look(fair, 'הבקשה נשלחה');
+  expect((await producer.db.rpc('answer', { p_id: asked.data.id, p_approve: true })).error).toBeNull();
+  await look(fair, 'לתשלום');
+  await expect(page.getByRole('button', { name: /^לתשלום/ })).toBeInViewport({ ratio: 1 });
+  expect((await producer.db.rpc('set_payment', { p_id: asked.data.id, p_payment: 'paid' })).error).toBeNull();
+  await look(fair, 'שיחה');
+
+  const invited = await makeFair(producer, 'יריד עם הזמנה');
+  expect((await producer.db.rpc('invite_stall', { p_fair: invited, p_stall: me!.id, p_note: '' })).error).toBeNull();
+  await look(invited, 'הוזמנת');
+  expect((await producer.db.from('stall_types').update({ sold_out: true }).eq('fair_id', invited).select('id')).error).toBeNull();
+  await look(invited, 'אזלו');
+  await producer.page.setViewportSize(page.viewportSize()!);
+  await producer.page.goto(`/fair/${fair}`);
+  await producer.page.locator('.bar').waitFor();
+  await expectFits(producer.page);
+  for (const x of [producer, stall]) expect(x.errors).toEqual([]);
+});
+
 test('Safari shows an hour as 10:30, not as 30:10 @layout', async ({ browser, browserName }) => {
   test.skip(browserName !== 'webkit', 'only Safari turns the parts around');
   const producer = await person(browser);

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dots } from '../lib/text';
 import { changeText, eventText } from './events';
-import { fairFeed, fairState, NO_FAIR_FILTERS, NO_STALL_FILTERS, nextFair, priceRange, soldOut, stallFeed } from './fairs';
+import { endsBeforeStart, fairFeed, fairState, NO_FAIR_FILTERS, NO_STALL_FILTERS, nextFair, priceRange, soldOut, stallFeed } from './fairs';
 import { addArea, addSpot, EMPTY_MAP, moveTo, resizeMap, toneOf } from './map';
 import { countLines, groupsOf, stallBucket, statusChip, toLines } from './participations';
 import { applies, earlierAnswer, questionProblem, summarize } from './questions';
 import type { Assignment, Fair, Participation, Question, Stall, StallType } from './types';
 
 const NOW = '2027-01-05';
-const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '');
+const plain = (s: string) => s.replace(/[\u2060\u2066-\u2069]/g, '');
 const type = (over: Partial<StallType> = {}): StallType => ({
   id: 1, fairId: 1, position: 0, code: 'M', name: 'ביתן', price: 600, widthCm: 200, depthCm: 250, fits: '', suits: '', soldOut: false, ...over,
 });
@@ -33,6 +33,16 @@ describe('fairs', () => {
     expect(fairState(fair({ startDate: '2027-01-04', endDate: '2027-01-06' }), NOW)).toBe('open');
     expect(fairState(fair({ status: 'cancelled', startDate: '2027-01-01' }), NOW)).toBe('cancelled');
     expect(fairState(fair({ status: 'draft', startDate: null }), NOW)).toBe('draft');
+  });
+
+  it('notices an end before the start, but not a fair that goes on into the night', () => {
+    const hours = (startTime: string | null, endTime: string | null, endDate: string | null = null) => endsBeforeStart(fair({ startTime, endTime, endDate }));
+    expect(hours('17:00', '16:00')).toBe(true);
+    expect(hours('10:00:00', '10:00')).toBe(true);
+    expect(hours('20:00', '02:00')).toBe(false);
+    expect(hours('10:00', '16:00')).toBe(false);
+    expect(hours('10:00', null)).toBe(false);
+    expect(hours('18:00', '14:00', '2027-01-09')).toBe(false);
   });
 
   it('shows the price range of the types that are left', () => {
@@ -156,6 +166,9 @@ describe('system messages', () => {
     expect(eventText(m, 'producer')).toBe('דחית את הבקשה');
     expect(plain(eventText({ side: 'stall', kind: 'requested', data: { type: 'M · ביתן', price: 600 } }, 'stall'))).toBe('שלחת בקשה · M · ביתן · 600 ₪');
     expect(plain(eventText({ side: 'stall', kind: 'cancelled', data: { reason: 'חולה' } }, 'producer'))).toBe('הדוכן ביטל: חולה');
+    const left = (data: object) => plain(eventText({ side: 'stall', kind: 'stall_left', data }, 'producer'));
+    expect(left({ spot: null, price: 400, payment: 'unpaid' })).toBe('הדוכן מחק את החשבון, וההשתתפות שלו בוטלה.');
+    expect(left({ spot: '7', price: 400, payment: 'paid' })).toBe('הדוכן מחק את החשבון, וההשתתפות שלו בוטלה. מקום 7 במפה התפנה. סומן שהוא שילם 400 ₪.');
   });
   it('say what changed', () => {
     const c = changeText({ field: 'hours', from: ['09:00:00', '15:00:00'], to: ['10:00:00', '16:00:00'] });

@@ -9,7 +9,7 @@ import { html, type Html } from '../lib/html';
 import { icon, WHATSAPP_ICON } from '../lib/icons';
 import { dots, shekels } from '../lib/text';
 import { whatsappLink } from '../lib/whatsapp';
-import { inboxRows, onLive } from '../live';
+import { inboxRows, onLive, onSpotFreed } from '../live';
 import { markStale, refresh, type Screen } from '../nav';
 import { actions, badge, chip, empty, fairChip, fairRow } from '../ui/kit';
 import { sheetIsOpen } from '../ui/sheet';
@@ -19,12 +19,16 @@ const isHistory = () => location.pathname.startsWith('/my/history');
 const head = (now: number, past: number): Html => html`<h1 class="title">הירידים שלי</h1>
   <nav class="seg" aria-label="תצוגה"><a href="/my" aria-current="${String(!isHistory())}">קרובים (${now})</a><a href="/my/history" aria-current="${String(isHistory())}">היסטוריה (${past})</a></nav>`;
 
-/** Redraws when the other side does something. When a sheet is open or an action is on its way, it waits until that is over. */
-export const followLive = (): (() => void) =>
-  onLive(() => {
-    if (sheetIsOpen() || document.querySelector('[aria-busy=true]')) markStale();
-    else if (!document.activeElement?.matches('input:not([type=checkbox]), textarea, select')) void refresh();
-  });
+/** When a sheet is open or an action is on its way, it waits until that is over. */
+function redraw(): void {
+  if (sheetIsOpen() || document.querySelector('[aria-busy=true]')) markStale();
+  else if (!document.activeElement?.matches('input:not([type=checkbox]), textarea, select')) void refresh();
+}
+/** Redraws when the other side does something, also when it frees one of the spots that are on the screen. */
+export function followLive(spots: readonly Assignment[] = []): () => void {
+  const stops = [onLive(redraw), onSpotFreed((fairId, spotId) => spots.some((s) => s.fairId === fairId && s.spotId === spotId) && redraw())];
+  return () => stops.forEach((stop) => stop());
+}
 
 /* ---------- stall ---------- */
 const WEEK = 7 * 86_400_000;
@@ -82,7 +86,7 @@ async function stallFairs(): Promise<Screen> {
     body: html`<div class="flex flex-col gap-5">${head(now, past)}${body}</div>`,
     mount(root) {
       actions(root, { decline: (el) => declineInvite(get(el)), cancel: (el) => cancelMine(get(el)), pay: (el) => paySheet(get(el)) });
-      return followLive();
+      return followLive(spots);
     },
   };
 }
@@ -105,8 +109,8 @@ async function producerFairs(): Promise<Screen> {
       ${isHistory()
         ? past.length ? section('ירידים שעברו', past, manage) : empty('עוד אין ירידים שהסתיימו.')
         : html`${section('פתוחים להרשמה', inState('open'), manage)}${section('טיוטות', inState('draft'), (f) => `/fair/${f.id}/edit/details`)}${section('הרשמה סגורה', inState('closed'), manage)}
-            ${!now.length && empty('עוד אין לך ירידים.')}<a class="card card--dashed" href="/fair/new">+ יריד חדש</a>`}</div>`,
-    mount: followLive,
+            ${!now.length && empty(past.length ? 'אין לך כרגע ירידים קרובים.' : 'עוד אין לך ירידים.')}<a class="card card--dashed" href="/fair/new">+ יריד חדש</a>`}</div>`,
+    mount: () => followLive(),
   };
 }
 

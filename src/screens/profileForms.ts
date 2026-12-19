@@ -80,6 +80,7 @@ export function mountStallForm(root: HTMLElement): { save(): Promise<void> } {
       const categoryOther = other.checked ? otherText.value.trim() : '';
       const regions = checkedOf(root, 'regions');
       if (!name) complain(root, 'name', 'חסר שם העסק.');
+      if (other.checked && !categoryOther) complain(root, 'categoryOther', 'צריך לכתוב איזו קטגוריה, או לבטל את "אחר".');
       if (!categories.length && !categoryOther) complain(root, 'categories', 'צריך לבחור קטגוריה אחת לפחות.');
       if (!regions.length) complain(root, 'regions', 'צריך לבחור אזור אחד לפחות.');
       const whatsapp = readPhone(root);

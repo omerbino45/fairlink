@@ -40,8 +40,15 @@ function pressLikeAPerson(page: Page): void {
     pressed.set(on, Date.now());
   };
 }
-/** Safari reports a request that was cut off by moving to the next page */
+/** Safari reports a request that was cut off by moving to the next page, and then the app writes down its own error about it */
 const CUT_OFF = /TypeError: Load failed/;
+const ITS_ERROR = 'Error: משהו השתבש. נסו שוב.';
+
+/** The lists also show stalls of tests that run at the same time, and one of those may delete its account and its pictures meanwhile */
+const othersPicture = (address: string): boolean => {
+  const owner = /\/stall-photos\/([^/]+)\//.exec(address)?.[1];
+  return !!owner && !made.includes(owner);
+};
 
 /** A new user in their own browser window, already signed in. Google itself cannot be tested here. */
 export async function person(browser: Browser, path = '/'): Promise<Person> {
@@ -67,7 +74,13 @@ export async function person(browser: Browser, path = '/'): Promise<Person> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   // The web fonts come from Google; a test must not fail because the internet is down
-  page.on('console', (m) => m.type() === 'error' && !m.location().url.includes('fonts.g') && !CUT_OFF.test(m.text()) && errors.push(m.text()));
+  let cutOff = 0;
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || m.location().url.includes('fonts.g') || othersPicture(m.location().url)) return;
+    if (CUT_OFF.test(m.text())) return void (cutOff += 1);
+    if (cutOff && m.text() === ITS_ERROR) return void (cutOff -= 1);
+    errors.push(m.text());
+  });
   await page.goto(path);
   return { page, db, userId: data.user.id, errors };
 }
@@ -119,14 +132,22 @@ export async function makeFair(p: Person, title: string, over: Record<string, un
   return fair.id;
 }
 
-/** The page never scrolls sideways, and no field has text under 16px: an iPhone zooms in on such a field and stays zoomed. */
+/**
+ * The page never scrolls sideways, nothing in a fixed bar or a panel is cut by the edge of the screen (that does not make the
+ * page scroll), and no field has text under 16px: an iPhone zooms in on such a field and stays zoomed.
+ */
 export async function expectFits(page: Page): Promise<void> {
-  const { extra, small } = await page.evaluate(() => ({
+  const { extra, cut, small } = await page.evaluate(() => ({
     extra: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    cut: [...document.querySelectorAll<HTMLElement>('.bar *, .tabbar *, [role=dialog] *, .toast')]
+      .filter((e) => e.getClientRects().length && !e.closest('.scroll-x, .map-scroll, .sr-only'))
+      .filter((e) => e.getBoundingClientRect().left < -1 || e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+      .map((e) => e.innerText || e.className),
     small: [...document.querySelectorAll<HTMLElement>('input:not([type=checkbox], [type=radio], [type=file]), select, textarea')]
       .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16)
       .map((e) => e.getAttribute('aria-label') || e.getAttribute('name')),
   }));
   expect(extra, `${page.url()} is wider than the screen`).toBeLessThanOrEqual(0);
+  expect(cut, `${page.url()} has something that is cut by the edge of the screen`).toEqual([]);
   expect(small, `${page.url()} has fields that make an iPhone zoom in`).toEqual([]);
 }
