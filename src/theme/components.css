@@ -481,7 +481,7 @@ summary {
   border-radius: var(--radius-m);
   background: var(--surface);
   color: var(--text);
-  font: inherit; /* 16px, so iPhones do not zoom in */
+  font: inherit;
 }
 .field::placeholder {
   color: var(--text-muted);
@@ -504,6 +504,12 @@ summary {
   background: none;
   font: inherit;
   color: inherit;
+}
+/* An iPhone zooms in on a field with smaller text, and stays zoomed after typing */
+.field,
+.bare,
+.pill-select {
+  font-size: max(1rem, 16px);
 }
 textarea.field {
   min-height: 6.5rem;

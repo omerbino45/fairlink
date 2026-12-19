@@ -119,8 +119,14 @@ export async function makeFair(p: Person, title: string, over: Record<string, un
   return fair.id;
 }
 
-/** The page never scrolls sideways. */
+/** The page never scrolls sideways, and no field has text under 16px: an iPhone zooms in on such a field and stays zoomed. */
 export async function expectFits(page: Page): Promise<void> {
-  const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const { extra, small } = await page.evaluate(() => ({
+    extra: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    small: [...document.querySelectorAll<HTMLElement>('input:not([type=checkbox], [type=radio], [type=file]), select, textarea')]
+      .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16)
+      .map((e) => e.getAttribute('aria-label') || e.getAttribute('name')),
+  }));
   expect(extra, `${page.url()} is wider than the screen`).toBeLessThanOrEqual(0);
+  expect(small, `${page.url()} has fields that make an iPhone zoom in`).toEqual([]);
 }
