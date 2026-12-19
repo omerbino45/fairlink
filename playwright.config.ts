@@ -1,35 +1,35 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * End-to-end tests of every action in docs/user-actions.md.
- * They run against the dev server and the real Supabase project, create their own
- * data (names start with "E2E-") and delete it again when they finish.
+ * ALL=1 runs every test on every device. Without it the iPhone, the iPad and the desktop run only what differs on them.
+ * @phone and @wide mark what exists only there: a panel comes from the bottom edge on a phone, and stands in the middle of a wide screen.
+ */
+const only = (tags: RegExp, never: RegExp) => (process.env.ALL ? { grepInvert: never } : { grep: tags, grepInvert: never });
+
+/**
+ * End-to-end tests of the whole app, against the local Supabase (npx supabase start). They never touch the live project:
+ * e2e/helpers.ts refuses to run when .env.local points anywhere else.
  */
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 1,
-  retries: 0,
+  workers: 4, // files run side by side; the tests inside a file run in order
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://localhost:5180',
     locale: 'he-IL',
     timezoneId: 'Asia/Jerusalem',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] } },
-    // Safari's engine (WebKit) on the narrowest common screen. WebKit runs the whole suite very slowly
-    // under Playwright, so here only the scrolling, dialog and gallery tests run.
-    { name: 'iphone', use: { ...devices['iPhone SE'] }, timeout: 180_000, grep: /1\. general|gallery|no uncaught/ },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, grepInvert: /@wide/ },
+    // Safari's engine on the narrowest common screen: the layout and what is dragged
+    { name: 'iphone', use: { ...devices['iPhone SE'] }, ...only(/@layout|@touch/, /@wide/) },
+    { name: 'ipad', use: { ...devices['iPad (gen 7)'] }, ...only(/@layout|@touch|@wide/, /@phone/) },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } }, ...only(/@layout|@main|@wide/, /@touch/) },
   ],
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
-  },
+  webServer: { command: 'npx vite --port 5180 --strictPort', url: 'http://localhost:5180', reuseExistingServer: true },
 });

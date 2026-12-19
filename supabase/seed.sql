@@ -1,107 +1,156 @@
--- Sample data: 16 stalls and 6 upcoming fairs. Re-running replaces the previous sample rows.
--- Written for the original columns: run it before migration-002-flexible-fields.sql, then seed-002-samples.sql.
--- Sample rows have no owner, so nobody can edit them from the app. Photos are the site's own files under /photos
--- (licensed stand-ins, credits in public/photos/CREDITS.md); move them to Storage later.
+-- Sample data for FairLink v2: 3 producers, 16 stalls, 7 upcoming fairs and 2 past ones.
+-- Safe to re-run: it replaces the previous sample rows and touches nothing else. Samples have no owner, so nobody can
+-- edit them. Dates are counted from today, so the board is never empty after a run. All names are made up.
+-- Photos are the site's own files under /photos (licensed stand-ins, credits in public/photos/CREDITS.md).
 
-delete from public.fairs where is_sample;
-delete from public.businesses where is_sample;
+delete from app.producers where is_sample;  -- takes their fairs, types, maps and participations with them
+delete from app.stalls where is_sample;
 
-insert into public.businesses
-  (owner_id, is_sample, name, category, region, city, description, price_range, needs_power, has_fitting_room,
-   stall_width_m, stall_depth_m, table_notes, available_days, photos)
-values
-  (null, true, 'נועה לוי – תכשיטי כסף וזהב', 'תכשיטים', 'תל אביב והמרכז', 'תל אביב',
-   'תכשיטים בעבודת יד מכסף וזהב, תצוגה מסודרת על מגשי קטיפה ותאורה טבעית.', 'mid', false, false,
-   1.8, 0.8, 'שולחן + מגשי קטיפה', '{fri,sat}', '{/photos/v1-1.jpg,/photos/v1-2.jpg,/photos/v1-3.jpg}'),
-  (null, true, 'רועי כהן – פטיסרי וקינוחי בוטיק', 'אוכל וקינוחים', 'תל אביב והמרכז', 'ראשון לציון',
-   'טארטים, פחזניות ומקרונים טריים מהבוקר, עם עמדת טעימות ואריזות ממותגות.', 'low', true, false,
-   2.4, 1.0, 'מקרר תצוגה נייד', '{fri}', '{/photos/v2-1.jpg,/photos/v2-2.jpg,/photos/v2-3.jpg}'),
-  (null, true, 'שירה – וינטג'' ופריטי אופנה נבחרים', 'אופנה וינטג''', 'תל אביב והמרכז', 'גבעתיים',
-   'ז''קטים, שמלות ותיקים שמורים במצב מעולה על שני סטנדים מסודרים.', 'mid', false, true,
-   3.0, 2.0, '2 סטנדים לבגדים + שולחן אקססוריז', '{sat,weekday}', '{/photos/v3-1.jpg,/photos/v3-2.jpg,/photos/v3-3.jpg}'),
-  (null, true, 'מיכל – קרמיקה בעבודת אובניים', 'אמנות וקרמיקה', 'השרון', 'כפר סבא',
-   'קערות, ספלים ואגרטלים בגווני אדמה ותכלת, על מדפי עץ מדורגים.', 'mid', false, false,
-   2.0, 1.0, 'שולחן מרופד + מדפי עץ', '{fri,sat}', '{/photos/v4-1.jpg,/photos/v4-2.jpg,/photos/v4-3.jpg}'),
-  (null, true, 'עידן – פוקאצ''ות טאבון וממרחים', 'אוכל וקינוחים', 'תל אביב והמרכז', 'חולון',
-   'פוקאצ''ות חמות עם שמן זית, עגבניות צלויות וממרחים טריים.', 'low', true, false,
-   2.0, 1.0, 'פלטת חימום', '{sat}', '{/photos/v5-1.jpg,/photos/v5-2.jpg,/photos/v5-3.jpg}'),
-  (null, true, 'גל – הדפסים, גלויות ומוצרי נייר', 'אמנות וקרמיקה', 'השרון', 'הרצליה',
-   'איורים מקוריים, פוסטרים ממוסגרים ומחברות מאוירות.', 'low', false, false,
-   1.5, 0.8, 'מעמד גלויות והדפסים', '{fri,weekday}', '{/photos/v6-1.jpg,/photos/v6-2.jpg,/photos/v6-3.jpg}'),
-  (null, true, 'סטודיו כרמל – זהב 14K ואבני חן', 'תכשיטים', 'חיפה והצפון', 'חיפה',
-   'טבעות ושרשראות בעבודת צורפות מוקפדת, בוויטרינה נעולה.', 'high', false, false,
-   1.6, 0.8, 'ויטרינת תצוגה נעולה', '{fri}', '{/photos/v7-1.jpg,/photos/v7-2.jpg,/photos/v7-3.jpg}'),
-  (null, true, 'רחל – סריגה וטקסטיל לבית', 'אופנה וינטג''', 'ירושלים והסביבה', 'ירושלים',
-   'סריגים חמים מצמר טבעי, צעיפים וכריות רקומות.', 'high', false, false,
-   2.0, 1.0, 'מתלה צעיפים', '{weekday,fri}', '{/photos/v8-1.jpg,/photos/v8-2.jpg,/photos/v8-3.jpg}'),
-  (null, true, 'יעל – וינטג'' משנות ה-80 וה-90', 'אופנה וינטג''', 'תל אביב והמרכז', 'תל אביב',
-   'מעילים, ג''ינסים וחולצות מותג משומשות, ממוינות לפי מידה.', 'mid', false, true,
-   3.0, 2.0, 'מתלה + מראה + תא מדידה', '{sat}', '{/photos/v9-1.jpg,/photos/v9-2.jpg,/photos/v9-3.jpg}'),
-  (null, true, 'בוהו בידס – תכשיטי חרוזים', 'תכשיטים', 'הדרום', 'באר שבע',
-   'צמידים ושרשראות חרוזים צבעוניים, גם בהזמנה אישית במקום.', 'low', false, false,
-   1.2, 0.8, 'שולחן קטן + מעמד צמידים', '{fri,sat,weekday}', '{/photos/v10-1.jpg,/photos/v10-2.jpg,/photos/v10-3.jpg}'),
-  (null, true, 'אור – נרות יוצקים וסבונים טבעיים', 'נרות וטיפוח', 'השרון', 'רעננה',
-   'נרות סויה בריחות עדינים וסבונים משמן זית, באריזות מתנה.', 'mid', false, false,
-   1.5, 0.8, 'שולחן + מדף קטן', '{fri}', '{/photos/v11-1.jpg,/photos/v11-2.jpg,/photos/v11-3.jpg}'),
-  (null, true, 'עור ועוד – תיקים וארנקים', 'עור ואקססוריז', 'חיפה והצפון', 'קריית טבעון',
-   'תיקים, ארנקים וחגורות מעור, תפורים ביד בסטודיו.', 'high', false, false,
-   2.0, 1.0, 'שולחן + מתלה תיקים', '{sat}', '{/photos/v12-1.jpg,/photos/v12-2.jpg,/photos/v12-3.jpg}'),
-  (null, true, 'תקליט – ויניל וספרים משומשים', 'ספרים ותקליטים', 'ירושלים והסביבה', 'ירושלים',
-   'ארגזי תקליטים מכל הז''אנרים וספרים יד שנייה, עם פטיפון להאזנה.', 'low', true, false,
-   2.0, 1.0, 'ארגזים + פטיפון', '{fri,weekday}', '{/photos/v13-1.jpg,/photos/v13-2.jpg,/photos/v13-3.jpg}'),
-  (null, true, 'ירוק בבית – סוקולנטים ועציצים', 'צמחים ובית', 'תל אביב והמרכז', 'רמת גן',
-   'סוקולנטים, קקטוסים ועציצים קטנים בכלי קרמיקה.', 'low', false, false,
-   2.0, 1.0, 'מדפים מדורגים', '{fri,sat}', '{/photos/v14-1.jpg,/photos/v14-2.jpg,/photos/v14-3.jpg}'),
-  (null, true, 'מטעי הגליל – דבש, שמן זית וריבות', 'מוצרי מזווה', 'חיפה והצפון', 'עכו',
-   'דבש פרחי בר, שמן זית כתית ראשון וריבות ביתיות, עם טעימות.', 'mid', false, false,
-   2.0, 1.0, 'שולחן טעימות', '{fri}', '{/photos/v15-1.jpg,/photos/v15-2.jpg,/photos/v15-3.jpg}'),
-  (null, true, 'עץ וחוט – צעצועי עץ וסריגה', 'אמנות וקרמיקה', 'השרון', 'נתניה',
-   'צעצועי עץ בעבודת יד ובובות סרוגות לילדים ולבית.', 'mid', false, false,
-   1.8, 0.8, 'שולחן + סלסלות', '{sat,weekday}', '{/photos/v16-1.jpg,/photos/v16-2.jpg,/photos/v16-3.jpg}');
+insert into app.producers (owner_id, is_sample, name, description, instagram) values
+  (null, true, 'הפקות גפן', 'מפיקים ירידי יוצרים בחצרות ובמתחמים פתוחים, עם מוזיקה חיה ואוכל.', 'gefen.events.demo'),
+  (null, true, 'שוק ועוד', 'שווקי וינטג'' ויד שנייה בסופי שבוע.', 'shuk.veod.demo'),
+  (null, true, 'כיכר פתוחה', 'ירידים קהילתיים קטנים עם עסקים מהאזור.', 'kikar.ptuha.demo');
 
--- Fair times are written in Israel time.
-insert into public.fairs
-  (organizer_id, is_sample, title, region, city, address, starts_at, ends_at, categories, stall_count, stall_price, description, cover_photo)
-values
-  (null, true, 'יריד עיצוב וקינוחים', 'תל אביב והמרכז', 'תל אביב', 'שדרות רוטשילד, לב העיר',
-   (current_date + 2 + time '10:00') at time zone 'Asia/Jerusalem', (current_date + 2 + time '16:00') at time zone 'Asia/Jerusalem',
-   '{תכשיטים,אוכל וקינוחים}', 20, 150, 'יריד שישי בצל העצים, קהל רחב של משפחות ותיירים.', '/photos/hero-1.jpg'),
-  (null, true, 'שוק וינטג'' בנמל', 'תל אביב והמרכז', 'תל אביב', 'נמל תל אביב, צפון העיר',
-   (current_date + 3 + time '11:00') at time zone 'Asia/Jerusalem', (current_date + 3 + time '18:00') at time zone 'Asia/Jerusalem',
-   '{אופנה וינטג'',ספרים ותקליטים,עור ואקססוריז}', 30, 200, 'שוק שבת על הטיילת. יש תאי מדידה משותפים.', '/photos/v9-1.jpg'),
-  (null, true, 'פופ-אפ יוצרים בכפר סבא', 'השרון', 'כפר סבא', 'רחוב ויצמן, מרכז העיר',
-   (current_date + 6 + time '17:00') at time zone 'Asia/Jerusalem', (current_date + 6 + time '22:00') at time zone 'Asia/Jerusalem',
-   '{אמנות וקרמיקה,נרות וטיפוח,צמחים ובית}', 8, 0, 'פופ-אפ ערב קטן של עסקים מקומיים.', '/photos/v4-2.jpg'),
-  (null, true, 'יריד חנוכה בגן', 'ירושלים והסביבה', 'ירושלים', 'מתחם התחנה הראשונה',
-   (current_date + 9 + time '10:00') at time zone 'Asia/Jerusalem', (current_date + 9 + time '20:00') at time zone 'Asia/Jerusalem',
-   '{אוכל וקינוחים,מוצרי מזווה,תכשיטים,אופנה וינטג''}', 40, 250, 'יריד חג גדול עם הופעות וקהל של אלפים.', '/photos/hero-2.jpg'),
-  (null, true, 'שוק אמנים על הכרמל', 'חיפה והצפון', 'חיפה', 'שדרות בן גוריון, המושבה הגרמנית',
-   (current_date + 10 + time '10:00') at time zone 'Asia/Jerusalem', (current_date + 10 + time '16:00') at time zone 'Asia/Jerusalem',
-   '{אמנות וקרמיקה,תכשיטים,עור ואקססוריז}', 25, 120, 'שוק אמנים חודשי בלב המושבה.', '/photos/v6-1.jpg'),
-  (null, true, 'בזאר אמצע שבוע בבאר שבע', 'הדרום', 'באר שבע', 'העיר העתיקה',
-   (current_date + 4 + time '18:00') at time zone 'Asia/Jerusalem', (current_date + 4 + time '22:00') at time zone 'Asia/Jerusalem',
-   '{תכשיטים,צמחים ובית,מוצרי מזווה}', 15, 80, 'בזאר ערב ביום שלישי, מתאים למי שתפוס בסופ"ש.', '/photos/v10-1.jpg');
-
--- A few approved and pending stalls in each fair, so the public counts look alive.
-insert into public.participations (fair_id, business_id, initiated_by, status, payment)
-select f.id, b.id, 'business', s.status::participation_status, s.payment::payment_status
+insert into app.stalls
+  (owner_id, is_sample, name, categories, category_other, regions, description, price_min, price_max, width_cm, depth_cm, photos, created_at)
+select null, true, v.name, v.categories, v.other, v.regions, v.description, v.pmin, v.pmax, v.w, v.d,
+  array['/photos/v' || v.n || '-1.jpg', '/photos/v' || v.n || '-2.jpg', '/photos/v' || v.n || '-3.jpg'],
+  now() - make_interval(days => 20 - v.n)
 from (values
-  ('יריד עיצוב וקינוחים', 'נועה לוי – תכשיטי כסף וזהב', 'approved', 'paid'),
-  ('יריד עיצוב וקינוחים', 'רועי כהן – פטיסרי וקינוחי בוטיק', 'approved', 'unpaid'),
-  ('יריד עיצוב וקינוחים', 'עידן – פוקאצ''ות טאבון וממרחים', 'pending', 'unpaid'),
-  ('שוק וינטג'' בנמל', 'שירה – וינטג'' ופריטי אופנה נבחרים', 'approved', 'paid'),
-  ('שוק וינטג'' בנמל', 'יעל – וינטג'' משנות ה-80 וה-90', 'approved', 'paid'),
-  ('שוק וינטג'' בנמל', 'תקליט – ויניל וספרים משומשים', 'pending', 'unpaid'),
-  ('פופ-אפ יוצרים בכפר סבא', 'מיכל – קרמיקה בעבודת אובניים', 'approved', 'paid'),
-  ('פופ-אפ יוצרים בכפר סבא', 'אור – נרות יוצקים וסבונים טבעיים', 'approved', 'unpaid'),
-  ('יריד חנוכה בגן', 'רחל – סריגה וטקסטיל לבית', 'approved', 'paid'),
-  ('שוק אמנים על הכרמל', 'סטודיו כרמל – זהב 14K ואבני חן', 'approved', 'paid'),
-  ('שוק אמנים על הכרמל', 'עור ועוד – תיקים וארנקים', 'pending', 'unpaid'),
-  ('בזאר אמצע שבוע בבאר שבע', 'בוהו בידס – תכשיטי חרוזים', 'approved', 'unpaid')
-) as s(fair, business, status, payment)
-join public.fairs f on f.title = s.fair and f.is_sample
-join public.businesses b on b.name = s.business and b.is_sample;
+  (1, 'נועה לוי – תכשיטי כסף וזהב', array['תכשיטים'], '', array['תל אביב והמרכז', 'השרון'],
+   'תכשיטים בעבודת יד מכסף וזהב, תצוגה מסודרת על מגשי קטיפה ותאורה טבעית.', 90, 450, 180, 80),
+  (2, 'רועי כהן – פטיסרי וקינוחי בוטיק', array['אוכל וקינוחים'], '', array['תל אביב והמרכז'],
+   'טארטים, פחזניות ומקרונים טריים מהבוקר, עם עמדת טעימות ואריזות ממותגות.', 15, 80, 240, 100),
+  (3, 'שירה – וינטג'' ופריטי אופנה נבחרים', array['אופנה וינטג'''], '', array['תל אביב והמרכז', 'ירושלים והסביבה'],
+   'ז''קטים, שמלות ותיקים שמורים במצב מעולה על שני סטנדים מסודרים.', 60, 300, 300, 200),
+  (4, 'מיכל – קרמיקה בעבודת אובניים', array['אמנות וקרמיקה'], '', array['השרון', 'חיפה והצפון'],
+   'קערות, ספלים ואגרטלים בגווני אדמה ותכלת, על מדפי עץ מדורגים.', 50, 280, 200, 100),
+  (5, 'עידן – פוקאצ''ות טאבון וממרחים', array['אוכל וקינוחים'], '', array['תל אביב והמרכז', 'הדרום'],
+   'פוקאצ''ות חמות עם שמן זית, עגבניות צלויות וממרחים טריים.', 25, 60, 200, 100),
+  (6, 'גל – הדפסים, גלויות ומוצרי נייר', array['אמנות וקרמיקה'], '', array['השרון', 'תל אביב והמרכז'],
+   'איורים מקוריים, פוסטרים ממוסגרים ומחברות מאוירות.', 10, 150, 150, 80),
+  (7, 'סטודיו כרמל – זהב 14K ואבני חן', array['תכשיטים'], '', array['חיפה והצפון'],
+   'טבעות ושרשראות בעבודת צורפות מוקפדת, בוויטרינה נעולה.', 400, 2500, 160, 80),
+  (8, 'רחל – סריגה וטקסטיל לבית', array['אופנה וינטג''', 'צמחים ובית'], '', array['ירושלים והסביבה'],
+   'סריגים חמים מצמר טבעי, צעיפים וכריות רקומות.', 120, 600, 200, 100),
+  (9, 'יעל – וינטג'' משנות ה-80 וה-90', array['אופנה וינטג'''], '', array['תל אביב והמרכז'],
+   'מעילים, ג''ינסים וחולצות מותג משומשות, ממוינות לפי מידה.', 70, 350, 300, 200),
+  (10, 'בוהו בידס – תכשיטי חרוזים', array['תכשיטים'], '', array['הדרום', 'ירושלים והסביבה'],
+   'צמידים ושרשראות חרוזים צבעוניים, גם בהזמנה אישית במקום.', 25, 120, 120, 60),
+  (11, 'אור – נרות יצוקים וסבונים טבעיים', array['נרות וטיפוח'], '', array['השרון', 'חיפה והצפון'],
+   'נרות סויה בריחות עדינים וסבונים משמן זית, באריזות מתנה.', 35, 160, 150, 80),
+  (12, 'עור ועוד – תיקים וארנקים', array['עור ואקססוריז'], '', array['חיפה והצפון'],
+   'תיקים, ארנקים וחגורות מעור, תפורים ביד בסטודיו.', 120, 900, 200, 100),
+  (13, 'תקליט – ויניל וספרים משומשים', array['ספרים ותקליטים'], '', array['ירושלים והסביבה', 'תל אביב והמרכז'],
+   'ארגזי תקליטים מכל הז''אנרים וספרים יד שנייה, עם פטיפון להאזנה.', 20, 180, 200, 100),
+  (14, 'ירוק בבית – סוקולנטים ועציצים', array['צמחים ובית'], '', array['תל אביב והמרכז', 'השרון'],
+   'סוקולנטים, קקטוסים ועציצים קטנים בכלי קרמיקה.', 15, 140, 200, 100),
+  (15, 'מטעי הגליל – דבש, שמן זית וריבות', array['מוצרי מזווה'], '', array['חיפה והצפון', 'השרון'],
+   'דבש פרחי בר, שמן זית כתית ראשון וריבות ביתיות, עם טעימות.', 30, 130, 200, 100),
+  (16, 'עץ וחוט – צעצועי עץ וסריגה', array['אמנות וקרמיקה'], 'צעצועים', array['השרון', 'חיפה והצפון'],
+   'צעצועי עץ בעבודת יד ובובות סרוגות לילדים ולבית.', 40, 220, 180, 80)
+) as v(n, name, categories, other, regions, description, pmin, pmax, w, d);
 
-select (select count(*) from public.businesses where is_sample) as stalls,
-       (select count(*) from public.fairs where is_sample) as fairs,
-       (select count(*) from public.participations) as participations;
+-- The first date on weekday `dow` (0 = Sunday) at least `days` days from today
+create function pg_temp.day(days int, dow int) returns date language sql as $$
+  select d + ((dow - extract(dow from d)::int + 7) % 7) from (select app.today() + days as d) x;
+$$;
+
+insert into app.fairs
+  (producer_id, is_sample, title, region, city, address, start_date, end_date, start_time, end_time, categories, cover, status,
+   external_url, blocks, questions, published_at)
+select (select id from app.producers where is_sample and name = v.producer), true, v.title, v.region, v.city, v.address,
+  pg_temp.day(v.days, v.dow), pg_temp.day(v.days, v.dow) + v.extra, v.t1::time, v.t2::time, v.categories, v.cover, v.status,
+  v.url, v.blocks::jsonb, v.questions::jsonb, now() - interval '3 days'
+from (values
+  ('הפקות גפן', 'יריד החורף בחצר', 'חיפה והצפון', 'חיפה', 'שדרות בן גוריון, המושבה הגרמנית', 12, 5, 0, '10:00', '16:00',
+   array[]::text[], '/photos/hero-1.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"יריד יוצרים בחצר מקורה. מוזיקה חיה, אוכל, וקהל של משפחות וצעירים. מחפשים עבודת יד בלבד."},
+     {"id":"b2","type":"types"},
+     {"id":"b3","type":"provides","items":[{"name":"חשמל","note":"שקע לכל דוכן"},{"name":"תאי מדידה","note":"אחד לכל 2 דוכני אופנה"},{"name":"שירותים","note":""},{"name":"חניה","note":"פריקה מ-7:30"}]},
+     {"id":"b4","type":"map"},
+     {"id":"b5","type":"logistics","text":"פריקה מ-7:30 בשער האחורי.\nגשם: המתחם מקורה, היריד מתקיים בכל מזג אוויר."},
+     {"id":"b6","type":"terms","text":"ביטול עד שבוע לפני: החזר מלא. אחרי זה אין החזר."},
+     {"id":"b7","type":"participants"}]',
+   '[{"id":"q1","text":"מה תמכרו ביריד?","type":"text","options":[],"required":true,"categories":[]},
+     {"id":"q2","text":"צריכים חשמל?","type":"yesno","options":[],"required":true,"categories":[]},
+     {"id":"q3","text":"כמה מתלים אתם מביאים?","type":"text","options":[],"required":false,"categories":["אופנה וינטג''"]}]'),
+  ('שוק ועוד', 'שוק וינטג'' בנמל', 'תל אביב והמרכז', 'תל אביב - יפו', 'נמל תל אביב, צפון העיר', 18, 6, 0, '11:00', '18:00',
+   array['אופנה וינטג''', 'ספרים ותקליטים', 'עור ואקססוריז'], '/photos/v9-1.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"שוק שבת על הטיילת. יד שנייה, וינטג'' ותקליטים."},{"id":"b2","type":"types"},
+     {"id":"b3","type":"provides","items":[{"name":"תאי מדידה","note":"משותפים"},{"name":"הצללה","note":""}]},{"id":"b4","type":"participants"}]',
+   '[{"id":"q1","text":"יש לכם תא מדידה?","type":"yesno","options":[],"required":true,"categories":["אופנה וינטג''"]}]'),
+  ('הפקות גפן', 'יריד עיצוב וקינוחים', 'תל אביב והמרכז', 'תל אביב - יפו', 'שדרות רוטשילד', 26, 5, 0, '10:00', '16:00',
+   array['תכשיטים', 'אוכל וקינוחים'], '/photos/hero-2.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"יריד שישי בצל העצים, קהל רחב של משפחות ותיירים."},{"id":"b2","type":"types"}]', '[]'),
+  ('כיכר פתוחה', 'בזאר אמצע שבוע בבאר שבע', 'הדרום', 'באר שבע', 'העיר העתיקה', 30, 3, 0, '18:00', '22:00',
+   array['תכשיטים', 'צמחים ובית', 'מוצרי מזווה'], '/photos/v10-1.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"בזאר ערב באמצע שבוע, מתאים למי שתפוס בסופי שבוע."},{"id":"b2","type":"types"}]', '[]'),
+  ('כיכר פתוחה', 'פופ-אפ יוצרים בכפר סבא', 'השרון', 'כפר סבא', 'רחוב ויצמן, מרכז העיר', 40, 4, 0, '17:00', '22:00',
+   array['אמנות וקרמיקה', 'נרות וטיפוח', 'צמחים ובית'], '/photos/v4-2.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"פופ-אפ ערב קטן של עסקים מקומיים. ההשתתפות חינם."},{"id":"b2","type":"types"}]', '[]'),
+  ('הפקות גפן', 'פסטיבל האביב בירושלים', 'ירושלים והסביבה', 'ירושלים', 'מתחם התחנה הראשונה', 75, 5, 1, '10:00', '20:00',
+   array[]::text[], '/photos/v6-1.jpg', 'open', '',
+   '[{"id":"b1","type":"text","title":"על היריד","text":"יומיים של דוכנים, הופעות וסדנאות."},{"id":"b2","type":"types"},{"id":"b3","type":"logistics","text":"אחסון ציוד בלילה במתחם נעול."}]', '[]'),
+  ('שוק ועוד', 'שוק אמנים על הכרמל', 'חיפה והצפון', 'חיפה', 'מרכז הכרמל', 50, 6, 0, '10:00', '16:00',
+   array['אמנות וקרמיקה', 'תכשיטים', 'עור ואקססוריז'], '/photos/v12-1.jpg', 'open', 'https://example.com/',
+   '[]', '[]'),
+  ('הפקות גפן', 'יריד הסתיו בחצר', 'חיפה והצפון', 'חיפה', 'המושבה הגרמנית', -70, 5, 0, '10:00', '16:00',
+   array[]::text[], '/photos/hero-1.jpg', 'closed', '', '[{"id":"b2","type":"types"}]', '[]'),
+  ('שוק ועוד', 'שוק וינטג'' של סוף הקיץ', 'תל אביב והמרכז', 'תל אביב - יפו', 'נמל תל אביב', -100, 6, 0, '11:00', '18:00',
+   array[]::text[], '/photos/v9-1.jpg', 'closed', '', '[{"id":"b2","type":"types"}]', '[]')
+) as v(producer, title, region, city, address, days, dow, extra, t1, t2, categories, cover, status, url, blocks, questions);
+
+insert into app.stall_types (fair_id, position, code, name, price, width_cm, depth_cm, fits, suits, sold_out)
+select f.id, v.pos, v.code, v.name, v.price, v.w, v.d, v.fits, v.suits, v.out
+from (values
+  ('יריד החורף בחצר', 0, 'S', 'שולחן', 400, 200, 100, 'שולחן וכיסא', 'תכשיטים, הדפסים', false),
+  ('יריד החורף בחצר', 1, 'M', 'ביתן', 600, 200, 250, 'מתלה ושולחן', 'אופנה, קרמיקה', false),
+  ('יריד החורף בחצר', 2, 'L', 'גדול', 800, 300, 300, '3 מתלים, הקונים נכנסים', 'מותגים', true),
+  ('שוק וינטג'' בנמל', 0, 'A', 'עמדה', 250, 200, 200, 'מתלה אחד ושולחן קטן', '', false),
+  ('שוק וינטג'' בנמל', 1, 'B', 'עמדה כפולה', 420, 400, 200, 'עד 4 מתלים', 'אופנה', false),
+  ('יריד עיצוב וקינוחים', 0, '', 'דוכן', 350, 200, 150, '', '', false),
+  ('בזאר אמצע שבוע בבאר שבע', 0, '', 'שולחן', 120, 180, 80, '', '', false),
+  ('פופ-אפ יוצרים בכפר סבא', 0, '', 'שולחן', 0, 180, 80, '', '', false),
+  ('פסטיבל האביב בירושלים', 0, 'S', 'שולחן', 500, 200, 100, '', '', false),
+  ('פסטיבל האביב בירושלים', 1, 'M', 'אוהל', 900, 300, 300, 'אוהל 3×3, שולחן וכיסאות', '', false),
+  ('יריד הסתיו בחצר', 0, '', 'דוכן', 400, 200, 200, '', '', false),
+  ('שוק וינטג'' של סוף הקיץ', 0, '', 'עמדה', 250, 200, 200, '', '', false)
+) as v(fair, pos, code, name, price, w, d, fits, suits, out)
+join app.fairs f on f.title = v.fair and f.is_sample;
+
+insert into app.fair_private (fair_id, pay_app, pay_phone, pay_text)
+select id, '', '', 'פרטי התשלום לדוגמה בלבד' from app.fairs where is_sample and external_url = '';
+
+-- Who is in each fair, so "מי משתתף" and the stalls' history are not empty
+insert into app.participations (fair_id, stall_id, initiated_by, status, type_id, type_label, price, payment)
+select f.id, s.id, 'stall', v.status, t.id, trim(concat_ws(' · ', nullif(t.code, ''), t.name)), t.price, v.payment
+from (values
+  ('יריד החורף בחצר', 'סטודיו כרמל', 'approved', 'paid'), ('יריד החורף בחצר', 'עור ועוד', 'approved', 'unpaid'),
+  ('יריד החורף בחצר', 'מטעי הגליל', 'approved', 'paid'), ('יריד החורף בחצר', 'מיכל', 'pending', 'unpaid'),
+  ('שוק וינטג'' בנמל', 'שירה', 'approved', 'paid'), ('שוק וינטג'' בנמל', 'תקליט', 'approved', 'unpaid'),
+  ('יריד עיצוב וקינוחים', 'נועה לוי', 'approved', 'paid'), ('יריד עיצוב וקינוחים', 'רועי כהן', 'approved', 'unpaid'),
+  ('יריד הסתיו בחצר', 'מיכל', 'approved', 'paid'), ('יריד הסתיו בחצר', 'אור', 'approved', 'paid'),
+  ('יריד הסתיו בחצר', 'סטודיו כרמל', 'approved', 'paid'), ('יריד הסתיו בחצר', 'גל', 'approved', 'paid'),
+  ('שוק וינטג'' של סוף הקיץ', 'שירה', 'approved', 'paid'), ('שוק וינטג'' של סוף הקיץ', 'יעל', 'approved', 'paid'),
+  ('שוק וינטג'' של סוף הקיץ', 'תקליט', 'approved', 'paid')
+) as v(fair, stall, status, payment)
+join app.fairs f on f.title = v.fair and f.is_sample
+join app.stalls s on s.is_sample and s.name like v.stall || ' –%'
+join lateral (select * from app.stall_types x where x.fair_id = f.id order by x.position limit 1) t on true;
+
+-- A map for the winter fair: measures in metres, spots coloured by stall type
+insert into app.fair_maps (fair_id, layout)
+select f.id, jsonb_build_object('w', 20, 'h', 24,
+  'spots', (
+    select jsonb_agg(jsonb_build_object('id', 's' || v.n, 'label', v.n::text, 'type', t.id, 'x', v.x, 'y', v.y, 'w', v.w, 'h', v.h))
+    from (values
+      (1, 'L', 1, 1, 3, 3), (2, 'L', 16, 1, 3, 3),
+      (3, 'M', 1, 5.5, 2, 2.5), (4, 'M', 1, 8.5, 2, 2.5), (5, 'M', 1, 11.5, 2, 2.5), (6, 'M', 1, 14.5, 2, 2.5), (7, 'M', 1, 17.5, 2, 2.5),
+      (8, 'M', 17, 5.5, 2, 2.5), (9, 'M', 17, 8.5, 2, 2.5), (10, 'M', 17, 11.5, 2, 2.5), (11, 'M', 17, 14.5, 2, 2.5), (12, 'M', 17, 17.5, 2, 2.5),
+      (13, 'S', 7, 7, 2, 1), (14, 'S', 11, 7, 2, 1), (15, 'S', 7, 9.5, 2, 1), (16, 'S', 11, 9.5, 2, 1)
+    ) as v(n, code, x, y, w, h)
+    join app.stall_types t on t.fair_id = f.id and t.code = v.code),
+  'areas', '[{"id":"a1","name":"במה","x":7,"y":1,"w":6,"h":2.5},{"id":"a2","name":"כניסה","x":8,"y":22,"w":4,"h":1.5},
+             {"id":"a3","name":"אזור ישיבה","x":6.5,"y":13,"w":7,"h":5}]'::jsonb)
+from app.fairs f where f.is_sample and f.title = 'יריד החורף בחצר';
