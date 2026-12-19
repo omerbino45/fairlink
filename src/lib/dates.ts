@@ -21,12 +21,21 @@ export function shortDay(day: string, now = today()): string {
   return months < -1 || months > 10 ? `${d}.${m}.${y}` : `${d}.${m}`;
 }
 
-/** "שישי 8.1" or "שישי 8.1 עד שבת 9.1" */
+/** "יום שישי 8.1" or "שישי 8.1 עד שבת 9.1" */
 export function dayText(start: string | null, end: string | null, now = today()): string {
   if (!start) return 'עוד אין תאריך';
   const one = (d: string) => `${WEEKDAYS[weekday(d)]} ${shortDay(d, now)}`;
-  return end && end > start ? `${one(start)} עד ${one(end)}` : one(start);
+  return end && end > start ? `${one(start)} עד ${one(end)}` : `יום ${one(start)}`;
 }
+/** The same in two lines, for the block of facts on a fair's page: "יום שישי" and "8.1" */
+export function dayParts(start: string, end: string | null, now = today()): { label: string; value: string } {
+  const several = !!end && end > start;
+  return several
+    ? { label: `${WEEKDAYS[weekday(start)]} עד ${WEEKDAYS[weekday(end)]}`, value: ltr(`${shortDay(start, now)}–${shortDay(end, now)}`) }
+    : { label: `יום ${WEEKDAYS[weekday(start)]}`, value: shortDay(start, now) };
+}
+/** Days from today; negative when it has passed. */
+export const daysTo = (day: string, now = today()): number => Math.round((utc(day).getTime() - utc(now).getTime()) / 86_400_000);
 
 const hour = (t: string) => t.slice(0, 5);
 /** "10:00–16:00", "10:00" or "" */

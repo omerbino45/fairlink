@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dots } from '../lib/text';
-import { changeText, eventText } from './events';
+import { listed } from '../lib/text';
+import { coverOf, coverUrl, placeOf } from './covers';
+import { changeLine, changeText, eventText } from './events';
 import { endsBeforeStart, fairFeed, fairState, NO_FAIR_FILTERS, NO_STALL_FILTERS, nextFair, priceRange, soldOut, stallFeed } from './fairs';
 import { addArea, addSpot, EMPTY_MAP, moveTo, resizeMap, toneOf } from './map';
-import { countLines, groupsOf, stallBucket, statusChip, toLines } from './participations';
+import { countLines, groupsOf, stallBucket, statusOf, toLines } from './participations';
 import { applies, earlierAnswer, questionProblem, summarize } from './questions';
+import { looksLike, sizeLabel, sizesText, stallText, typeName } from './sizes';
 import type { Assignment, Fair, Participation, Question, Stall, StallType } from './types';
 
 const NOW = '2027-01-05';
@@ -14,7 +16,7 @@ const type = (over: Partial<StallType> = {}): StallType => ({
 });
 const fair = (over: Partial<Fair> = {}): Fair => ({
   id: 1, producerId: 1, title: 'יריד', region: 'השרון', city: 'רעננה', address: '', startDate: '2027-01-08', endDate: null, startTime: null,
-  endTime: null, categories: [], cover: '', status: 'open', externalUrl: '', blocks: [], questions: [], isSample: false, publishedAt: null,
+  endTime: null, categories: [], visitors: null, cover: '', status: 'open', externalUrl: '', blocks: [], questions: [], isSample: false, publishedAt: null,
   producer: { id: 1, ownerId: null, name: 'מפיקה', description: '', instagram: '', logo: '', isSample: false }, types: [type()], ...over,
 });
 const stall = (over: Partial<Stall> = {}): Stall => ({
@@ -69,7 +71,7 @@ describe('fairs', () => {
   it('filters by words, category and weekday', () => {
     const list = [fair({ id: 1, categories: ['תכשיטים'] }), fair({ id: 2, startDate: '2027-01-12', title: 'בזאר' })];
     const ids = (f: object) => fairFeed(list, [], { ...NO_FAIR_FILTERS, ...f }, NOW).map((x) => x.id);
-    expect(ids({ category: 'אוכל וקינוחים' })).toEqual([2]);
+    expect(ids({ category: 'אוכל' })).toEqual([2]);
     expect(ids({ weekday: '5' })).toEqual([1]);
     expect(ids({ query: 'בזאר' })).toEqual([2]);
   });
@@ -81,7 +83,7 @@ describe('fairs', () => {
       stall({ id: 1, regions: ['הדרום'], createdAt: '2027-01-04' }),
       stall({ id: 2, createdAt: '2027-01-01' }),
       stall({ id: 3, createdAt: '2027-01-03' }),
-      stall({ id: 4, categories: ['צמחים ובית'], createdAt: '2027-01-04' }),
+      stall({ id: 4, categories: ['צמחים ופרחים'], createdAt: '2027-01-04' }),
     ];
     expect(stallFeed(list, next, NO_STALL_FILTERS).map((s) => s.id)).toEqual([3, 2, 4, 1]);
     expect(stallFeed(list, undefined, NO_STALL_FILTERS).map((s) => s.id)).toEqual([4, 1, 3, 2]);
@@ -104,23 +106,23 @@ describe('whose turn it is', () => {
   });
 
   it('labels each side differently', () => {
-    expect(statusChip(part({ status: 'declined', endedBy: 'producer' }), 'stall').text).toBe('נדחה');
-    expect(statusChip(part({ status: 'declined', endedBy: 'stall' }), 'stall').text).toBe('לא התאים לי');
-    expect(statusChip(part(), 'producer')).toEqual({ text: 'בקשה חדשה', tone: 'you' });
-    expect(statusChip(part({ status: 'approved' }), 'producer').text).toBe('טרם שולם');
+    expect(statusOf(part({ status: 'declined', endedBy: 'producer' }), 'stall').text).toBe('נדחה');
+    expect(statusOf(part({ status: 'declined', endedBy: 'stall' }), 'stall').text).toBe('לא התאים לי');
+    expect(statusOf(part(), 'producer')).toEqual({ text: 'בקשה חדשה', tone: 'you' });
+    expect(statusOf(part({ status: 'approved' }), 'producer').text).toBe('טרם שולם');
   });
 
   it('counts by state and by category, with manual stalls on their own', () => {
     expect(groupsOf(part({ status: 'approved', payment: 'paid' }))).toEqual(['approved', 'paid']);
     const manual: Assignment = {
       fairId: 1, spotId: 's2', label: '2', participationId: null,
-      manual: { name: 'ידני', category: 'אוכל וקינוחים', phone: '', instagram: '', note: '', paid: true },
+      manual: { name: 'ידני', category: 'אוכל', phone: '', instagram: '', note: '', paid: true },
     };
     const lines = toLines([part(), part({ id: 2, status: 'approved' }), part({ id: 3, status: 'approved', payment: 'paid' })], [manual]);
     const all = countLines(lines, '');
-    expect(Object.fromEntries(all.groups)).toEqual({ waiting: 1, approved: 2, paid: 1, manual: 1 });
-    expect(Object.fromEntries(all.categories)).toEqual({ תכשיטים: 3, 'אוכל וקינוחים': 1 });
-    expect(Object.fromEntries(countLines(lines, 'manual').categories)).toEqual({ 'אוכל וקינוחים': 1 });
+    expect(Object.fromEntries(all.groups)).toEqual({ waiting: 1, approved: 2, unpaid: 1, paid: 1, manual: 1 });
+    expect(Object.fromEntries(all.categories)).toEqual({ תכשיטים: 3, 'אוכל': 1 });
+    expect(Object.fromEntries(countLines(lines, 'manual').categories)).toEqual({ 'אוכל': 1 });
   });
 });
 
@@ -128,7 +130,7 @@ describe('questions', () => {
   const q = (over: Partial<Question> = {}): Question => ({ id: 'q', text: 'צריכים חשמל?', type: 'yesno', options: [], required: false, categories: [], ...over });
   it('asks everyone, or only the chosen categories', () => {
     expect(applies(q(), stall())).toBe(true);
-    expect(applies(q({ categories: ['צמחים ובית'] }), stall())).toBe(false);
+    expect(applies(q({ categories: ['צמחים ופרחים'] }), stall())).toBe(false);
     expect(applies(q({ categories: ['אחר'] }), stall({ categoryOther: 'צעצועים' }))).toBe(true);
     expect(applies(q({ categories: ['אחר'] }), stall())).toBe(false);
   });
@@ -153,9 +155,9 @@ describe('questions', () => {
 
 describe('mixed Hebrew, Latin and numbers', () => {
   it('keeps the order of the parts, also inside other joined text', () => {
-    expect(dots('M · ביתן')[0]).toBe('\u2067');
-    expect(dots(dots('שישי 8.1', '10:00'), 'חיפה')[0]).toBe('\u2067');
-    expect(dots('Booth')[0]).toBe('\u2068');
+    expect(listed("M, 2×2.5 מ'")[0]).toBe('\u2067');
+    expect(listed(listed('שישי 8.1', '10:00'), 'חיפה')[0]).toBe('\u2067');
+    expect(listed('Booth')[0]).toBe('\u2068');
   });
 });
 
@@ -164,7 +166,7 @@ describe('system messages', () => {
     const m = { side: 'producer' as const, kind: 'declined' as const, data: {} };
     expect(eventText(m, 'stall')).toBe('המפיק דחה את הבקשה');
     expect(eventText(m, 'producer')).toBe('דחית את הבקשה');
-    expect(plain(eventText({ side: 'stall', kind: 'requested', data: { type: 'M · ביתן', price: 600 } }, 'stall'))).toBe('שלחת בקשה · M · ביתן · 600 ₪');
+    expect(plain(eventText({ side: 'stall', kind: 'requested', data: { type: 'M · ביתן', price: 600 } }, 'stall'))).toBe('שלחת בקשה לדוכן M ב-600 ₪');
     expect(plain(eventText({ side: 'stall', kind: 'cancelled', data: { reason: 'חולה' } }, 'producer'))).toBe('הדוכן ביטל: חולה');
     const left = (data: object) => plain(eventText({ side: 'stall', kind: 'stall_left', data }, 'producer'));
     expect(left({ spot: null, price: 400, payment: 'unpaid' })).toBe('הדוכן מחק את החשבון, וההשתתפות שלו בוטלה.');
@@ -173,6 +175,8 @@ describe('system messages', () => {
   it('say what changed', () => {
     const c = changeText({ field: 'hours', from: ['09:00:00', '15:00:00'], to: ['10:00:00', '16:00:00'] });
     expect([c.title, plain(c.now), plain(c.before)]).toEqual(['השעות השתנו', '10:00–16:00', '09:00–15:00']);
+    expect(plain(changeLine({ field: 'hours', from: null, to: ['10:00:00', '16:00:00'] }))).toBe('השעות השתנו ל-10:00–16:00');
+    expect(plain(changeLine({ field: 'place', from: '', to: 'הנמל, חיפה' }))).toBe('המקום השתנה: הנמל, חיפה');
   });
 });
 
@@ -194,8 +198,35 @@ describe('map', () => {
     const small = resizeMap({ ...map, spots: map.spots.map((s) => moveTo(s, 18, 20, map)) }, 10, 10);
     expect(small.spots[0]).toMatchObject({ x: 8, y: 7.5 });
   });
-  it('colours by the order of the types', () => {
-    expect(toneOf(7, [type({ id: 5 }), type({ id: 7 })])).toBe('tone-2');
+  it('colours by size', () => {
+    expect(toneOf(7, [type({ id: 5 }), type({ id: 7, code: 'XL' })])).toBe('tone-xl');
     expect(toneOf(null, [])).toBe('');
+  });
+});
+
+describe('stall sizes', () => {
+  it('shows the letter, and an old name only where there is no letter', () => {
+    expect([typeName(type()), typeName(type({ code: 'm', name: 'M' })), typeName(type({ code: '', name: 'שולחן' }))]).toEqual(['M', 'M', 'שולחן']);
+    expect(['M · M', 'M · ביתן', 'M', 'שולחן'].map((l) => plain(sizeLabel(l)))).toEqual(['M', 'M', 'M', 'שולחן']);
+    expect(plain(sizeLabel('A · עמדה'))).toBe('A, עמדה');
+    expect([stallText('S · S'), plain(stallText('שולחן'))]).toEqual(['דוכן S', 'שולחן']);
+  });
+  it('draws a type without a letter by its dimensions', () => {
+    expect(looksLike(type({ code: '', widthCm: 180, depthCm: 80 }))).toBe('S');
+    expect(looksLike(type({ code: '', widthCm: 300, depthCm: 300 }))).toBe('L');
+    expect(looksLike(type({ code: 'XS', widthCm: 600, depthCm: 600 }))).toBe('XS');
+  });
+  it('sums up the sizes of a fair', () => {
+    const of = (...codes: string[]) => sizesText({ types: codes.map((code) => type({ code: code.replace('-', ''), soldOut: code.startsWith('-') })) });
+    expect([of('XS', 'S', 'M', 'L'), of('S', 'M'), of('M'), of('S', 'M', '-L'), of('S', 'M', 'XL'), of('-S'), of()]).toEqual(['XS–L', 'S, M', 'M', 'S, M', 'S, M, XL', 'S', '']);
+  });
+});
+
+describe('the picture of a fair', () => {
+  it('is one of ours in its day or night version, or the uploaded photo as it is', () => {
+    expect(coverUrl(fair({ cover: coverOf('bar'), startTime: '19:00' }))).toBe('/art/covers/bar-night.webp');
+    expect(coverUrl(fair({ cover: coverOf('bar'), startTime: '10:00' }))).toBe('/art/covers/bar-day.webp');
+    expect(coverUrl(fair({ cover: '/photos/hero-1.jpg', startTime: '19:00' }))).toBe('/photos/hero-1.jpg');
+    expect([placeOf(''), placeOf('art:nowhere'), placeOf('art:port'), placeOf('https://x/y.jpg')]).toEqual(['square', 'square', 'port', null]);
   });
 });

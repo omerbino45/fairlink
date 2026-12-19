@@ -31,14 +31,16 @@ function pressLikeAPerson(page: Page): void {
   const proto = Object.getPrototypeOf(page.locator('body')) as Locator & { paced?: boolean };
   if (proto.paced) return;
   proto.paced = true;
-  const click = proto.click;
-  proto.click = async function (this: Locator, ...args) {
-    const on = this.page();
-    const early = PACE - (Date.now() - (pressed.get(on) ?? 0));
-    if (early > 0) await on.waitForTimeout(early);
-    await click.apply(this, args);
-    pressed.set(on, Date.now());
-  };
+  for (const way of ['click', 'check', 'uncheck'] as const) {
+    const press = proto[way];
+    proto[way] = async function (this: Locator, ...args) {
+      const on = this.page();
+      const early = PACE - (Date.now() - (pressed.get(on) ?? 0));
+      if (early > 0) await on.waitForTimeout(early);
+      await press.apply(this, args);
+      pressed.set(on, Date.now());
+    };
+  }
 }
 /** Safari reports a request that was cut off by moving to the next page, and then the app writes down its own error about it */
 const CUT_OFF = /TypeError: Load failed/;
@@ -73,10 +75,9 @@ export async function person(browser: Browser, path = '/'): Promise<Person> {
   );
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  // The web fonts come from Google; a test must not fail because the internet is down
   let cutOff = 0;
   page.on('console', (m) => {
-    if (m.type() !== 'error' || m.location().url.includes('fonts.g') || othersPicture(m.location().url)) return;
+    if (m.type() !== 'error' || othersPicture(m.location().url)) return;
     if (CUT_OFF.test(m.text())) return void (cutOff += 1);
     if (cutOff && m.text() === ITS_ERROR) return void (cutOff -= 1);
     errors.push(m.text());
@@ -93,6 +94,7 @@ export async function cleanUp(): Promise<void> {
 export async function becomeStall(p: Person, name: string, { category = 'תכשיטים', regions = ['חיפה והצפון'], phone = '050-1111111' } = {}): Promise<void> {
   await p.page.getByRole('button', { name: 'יש לי דוכן' }).click();
   await fillStall(p.page, name, category, regions, phone);
+  await expect(p.page.getByRole('button', { name: 'יאללה, מתחילים' })).toHaveCount(0); // saved: a new address would cut the save off
 }
 export async function fillStall(page: Page, name: string, category: string, regions: string[], phone: string): Promise<void> {
   await page.getByLabel('שם העסק').fill(name);
@@ -101,12 +103,26 @@ export async function fillStall(page: Page, name: string, category: string, regi
   await page.getByLabel('וואטסאפ').fill(phone);
   await page.getByRole('button', { name: 'יאללה, מתחילים' }).click();
 }
+export const PRODUCER_HOME = 'דוכנים ליריד שלך';
 export async function becomeProducer(p: Person, name: string, phone = '052-2222222'): Promise<void> {
   await p.page.getByRole('button', { name: 'אני מפיק/ה ירידים' }).click();
   await p.page.getByLabel('שם ההפקה').fill(name);
   await p.page.getByLabel('וואטסאפ').fill(phone);
   await p.page.getByRole('button', { name: 'יאללה, מתחילים' }).click();
-  await expect(p.page.getByRole('heading', { name: `שלום, ${name}` })).toBeVisible();
+  await expect(p.page.getByRole('heading', { name: PRODUCER_HOME })).toBeVisible();
+}
+
+/** Opens the block of sizes on the fair's page and marks these, each with its price. Every size comes with its usual dimensions. */
+export async function chooseSizes(page: Page, prices: Record<string, string>): Promise<void> {
+  if (!(await page.locator('[data-do=sizes]').count())) await page.getByRole('button', { name: /^גודלי דוכנים/ }).click();
+  await page.locator('[data-do=sizes]').click();
+  const sheet = page.getByRole('dialog', { name: 'גודלי דוכנים' });
+  for (const [size, price] of Object.entries(prices)) {
+    await sheet.getByRole('checkbox', { name: size, exact: true }).check();
+    await sheet.getByLabel(`מחיר ${size}`, { exact: true }).fill(price);
+  }
+  await sheet.getByRole('button', { name: 'שמירה' }).click();
+  await expect(sheet).toHaveCount(0);
 }
 
 export const daysAhead = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -124,8 +140,8 @@ export async function makeFair(p: Person, title: string, over: Record<string, un
     .single();
   if (error) throw new Error(error.message);
   await p.db.from('stall_types').insert([
-    { fair_id: fair.id, position: 0, code: 'S', name: 'שולחן', price: 400, sold_out: false, width_cm: 200, depth_cm: 100 },
-    { fair_id: fair.id, position: 1, code: 'M', name: 'ביתן', price: 600, sold_out: false, width_cm: 200, depth_cm: 250 },
+    { fair_id: fair.id, position: 0, code: 'S', name: 'S', price: 400, sold_out: false, width_cm: 200, depth_cm: 100 },
+    { fair_id: fair.id, position: 1, code: 'M', name: 'M', price: 600, sold_out: false, width_cm: 200, depth_cm: 250 },
   ]);
   const opened = await p.db.rpc('set_fair_status', { p_fair: fair.id, p_status: 'open' });
   if (opened.error) throw new Error(opened.error.message);

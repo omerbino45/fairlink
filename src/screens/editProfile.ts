@@ -1,7 +1,7 @@
 import { loadSession, role } from '../api/session';
 import { html } from '../lib/html';
 import { type Screen, up } from '../nav';
-import { actions, backLink } from '../ui/kit';
+import { actions } from '../ui/kit';
 import { toast } from '../ui/toast';
 import { mountProducerForm, mountStallForm, producerForm, stallForm } from './profileForms';
 
@@ -10,7 +10,7 @@ export async function editProfile(): Promise<Screen> {
   const stall = role() === 'stall';
   return {
     title: 'עריכת פרופיל',
-    body: html`<div class="flex flex-col gap-5">${backLink('/profile', 'ביטול')}<h1 class="title">עריכת פרופיל</h1>${stall ? stallForm(true) : producerForm(true)}</div>`,
+    body: html`<header class="topbar"><a class="link link--plain justify-self-start" href="/profile" data-up>ביטול</a><h1>עריכת פרופיל</h1><span></span></header>${stall ? stallForm(true) : producerForm(true)}`,
     bar: html`<button type="button" class="btn btn--main w-full" data-do="save">שמירת השינויים</button>`,
     mount(root) {
       const form = stall ? mountStallForm(root) : mountProducerForm(root);

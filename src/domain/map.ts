@@ -1,5 +1,6 @@
 /** The fair's map: a plain grid in metres. Spots take the size of their stall type. */
 import { uid } from './questions';
+import { looksLike } from './sizes';
 import type { Area, MapLayout, Place, Spot, StallType } from './types';
 
 export const EMPTY_MAP: MapLayout = { w: 20, h: 24, spots: [], areas: [] };
@@ -44,8 +45,8 @@ export function resizeMap(map: MapLayout, w: number, h: number): MapLayout {
   return { ...size, spots: map.spots.map(fit), areas: map.areas.map(fit) };
 }
 
-/** The colour class of a stall type: its place in the producer's list. */
+/** The colour class of a stall type: one colour for each size. */
 export function toneOf(typeId: number | null, types: readonly StallType[]): string {
-  const i = types.findIndex((t) => t.id === typeId);
-  return i < 0 ? '' : `tone-${(i % 5) + 1}`;
+  const type = types.find((t) => t.id === typeId);
+  return type ? `tone-${looksLike(type).toLowerCase()}` : '';
 }

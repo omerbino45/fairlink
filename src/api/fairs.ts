@@ -2,7 +2,7 @@
 import type { Assignment, Fair, FairStatus, ManualStall, MapLayout, PayDetails, Producer, Stall, StallType } from '../domain/types';
 import { EMPTY_MAP } from '../domain/map';
 import { today } from '../lib/dates';
-import { act, Outdated, supabase, take } from '../lib/supabase';
+import { act, keepAs, Outdated, supabase, take } from '../lib/supabase';
 import { fromRow, toRow } from './rows';
 import { session } from './session';
 
@@ -13,24 +13,31 @@ export function toFair(row: unknown): Fair {
   return { ...fair, types: [...(fair.types ?? [])].sort((a, b) => a.position - b.position || a.id - b.id) };
 }
 
+const oneFair = (id: number) => supabase.from('fairs').select(FAIR_COLUMNS).eq('id', id).maybeSingle();
+/** Every fair in a list is complete, so its own page can open from it. */
+function toFairs(rows: { id: number }[]): Fair[] {
+  for (const row of rows) keepAs(oneFair(row.id), row);
+  return rows.map(toFair);
+}
+
 /** Open and not over yet. "Over" is not stored, so the days are checked here. */
 export async function openFairs(): Promise<Fair[]> {
   const coming = `end_date.gte.${today()},and(end_date.is.null,start_date.gte.${today()})`;
-  return (await take(supabase.from('fairs').select(FAIR_COLUMNS).eq('status', 'open').or(coming).order('start_date').limit(500))).map(toFair);
+  return toFairs(await take(supabase.from('fairs').select(FAIR_COLUMNS).eq('status', 'open').or(coming).order('start_date').limit(500)));
 }
 
 export async function fairsOf(producerId: number): Promise<Fair[]> {
-  return (await take(supabase.from('fairs').select(FAIR_COLUMNS).eq('producer_id', producerId).order('start_date', { nullsFirst: true }))).map(toFair);
+  return toFairs(await take(supabase.from('fairs').select(FAIR_COLUMNS).eq('producer_id', producerId).order('start_date', { nullsFirst: true })));
 }
 export const myFairs = (): Promise<Fair[]> => fairsOf(session().producer!.id);
 
 export async function getFair(id: number): Promise<Fair | null> {
-  const row = await take(supabase.from('fairs').select(FAIR_COLUMNS).eq('id', id).maybeSingle());
+  const row = await take(oneFair(id));
   return row ? toFair(row) : null;
 }
 
 export type FairDraft = Partial<
-  Pick<Fair, 'title' | 'region' | 'city' | 'address' | 'startDate' | 'endDate' | 'startTime' | 'endTime' | 'categories' | 'cover' | 'externalUrl' | 'blocks' | 'questions'>
+  Pick<Fair, 'title' | 'region' | 'city' | 'address' | 'startDate' | 'endDate' | 'startTime' | 'endTime' | 'categories' | 'visitors' | 'cover' | 'externalUrl' | 'blocks' | 'questions'>
 >;
 
 /**

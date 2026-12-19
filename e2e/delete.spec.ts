@@ -105,7 +105,7 @@ test('a producer cancels the open fair first, and its stalls keep the news @layo
   await expect(p).toHaveURL(`/manage/${fair}/page`);
   await p.getByRole('button', { name: 'ביטול היריד' }).click();
   await dialog(p).getByRole('button', { name: 'ביטול היריד' }).click();
-  await expect(p.getByText('היריד בוטל ונשמר בהיסטוריה')).toBeVisible();
+  await expect(p.locator('.notice')).toHaveText('היריד בוטל');
 
   await p.goto('/settings');
   await remove(p).click();

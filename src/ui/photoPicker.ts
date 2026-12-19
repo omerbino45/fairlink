@@ -11,7 +11,7 @@ export const uploading = (): boolean => running.size > 0;
 /** Waits for them, so nothing is saved without a picture that was already picked. Fails when one of them failed. */
 export const uploadsDone = (): Promise<unknown> => Promise.all(running);
 
-function uploadPhoto(file: File): Promise<string> {
+export function pickPhoto(file: File): Promise<string> {
   const one = upload(file);
   running.add(one);
   const done = () => void running.delete(one);
@@ -26,6 +26,8 @@ interface Options {
   /** Runs after every change; the list holds addresses of pictures that are already stored. */
   onChange: (photos: string[]) => void;
   label?: string;
+  /** Shown as a link instead of an empty grid, until there is a first picture. */
+  start?: string;
   /** The first picture is the main one: mark it, and let a tap on another picture promote it. */
   hasMain?: boolean;
 }
@@ -36,15 +38,17 @@ export function mountPhotoPicker(host: HTMLElement, o: Options): void {
 
   const render = () => {
     const photos = o.photos();
+    const input = html`<input type="file" accept="image/*" multiple class="sr-only">`;
+    if (o.start && !photos.length && !waiting) return void (host.innerHTML = String(html`<label class="link">${o.start}${input}</label>`));
     host.innerHTML = String(html`
       <div class="grid grid-cols-4 gap-2">
         ${photos.map(
-          (url, i) => html`<span class="photo ${o.hasMain && i === 0 && 'photo--first'}">
+          (url, i) => html`<span class="photo">
             ${o.hasMain && i > 0 ? html`<button type="button" class="w-full h-full" data-main="${i}" aria-label="להפוך את תמונה ${i + 1} לראשית"><img src="${url}" alt=""></button>` : html`<img src="${url}" alt="">`}
             <button type="button" class="photo-x" data-remove="${i}" aria-label="הסרת תמונה ${i + 1}">${icon('close', 'icon icon--s')}</button></span>`,
         )}
         ${Array.from({ length: waiting }, () => html`<span class="photo photo--add" aria-label="מעלה תמונה"><span class="spinner"></span></span>`)}
-        ${photos.length + waiting < o.max && html`<label class="photo photo--add">${icon('plus')}<span class="sr-only">${o.label ?? 'הוספת תמונות'}</span><input type="file" accept="image/*" multiple class="sr-only"></label>`}
+        ${photos.length + waiting < o.max && html`<label class="photo photo--add">${icon('plus')}<span class="sr-only">${o.label ?? 'הוספת תמונות'}</span>${input}</label>`}
       </div>`);
   };
   const change = (next: string[]) => {
@@ -64,7 +68,7 @@ export function mountPhotoPicker(host: HTMLElement, o: Options): void {
     waiting += accepted.length;
     render();
     for (const file of accepted)
-      uploadPhoto(file)
+      pickPhoto(file)
         .then((url) => ((waiting -= 1), change([...o.photos(), url])))
         .catch((error) => ((waiting -= 1), render(), showError(error)));
   });
@@ -91,7 +95,7 @@ export function mountSinglePhoto(host: HTMLElement, url: string, preview: (url: 
     const file = find<HTMLInputElement>(host, 'input[type=file]').files?.[0];
     if (!file) return;
     render(true);
-    uploadPhoto(file).then(set, (error) => (render(), showError(error)));
+    pickPhoto(file).then(set, (error) => (render(), showError(error)));
   });
   render();
 }

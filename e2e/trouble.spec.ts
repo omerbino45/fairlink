@@ -1,6 +1,6 @@
 /** When things go wrong: no connection, slow pictures, two people at once, the Back button, half-filled forms. */
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { admin, becomeProducer, becomeStall, cleanUp, daysAhead, makeFair, person, type Person } from './helpers';
+import { admin, becomeProducer, becomeStall, chooseSizes, cleanUp, daysAhead, fillStall, makeFair, person, type Person } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 test.afterEach(cleanUp);
@@ -49,6 +49,18 @@ const participation = async (id: number) => (await admin.from('participations').
 /* ---------- loading ---------- */
 test('a screen that cannot load says so, and "try again" works', async ({ browser }) => {
   const { s } = await pair(browser, 'טעינה');
+  const home = s.getByRole('heading', { name: 'ירידים שמחפשים דוכנים' });
+  // this phone was here before: the screen opens from what it stored, and a message says that the server did not answer
+  await s.waitForLoadState('networkidle');
+  await s.route(API + 'fairs?*', fail);
+  await s.goto('/');
+  await expect(home).toBeVisible();
+  await expect(s.locator('.toast')).toBeVisible({ timeout: 15_000 });
+  await expect(s.getByText('לא הצלחנו לטעון את המסך.')).toHaveCount(0);
+  await s.unroute(API + 'fairs?*');
+
+  // and with nothing stored
+  await s.addInitScript(() => localStorage.removeItem('fairlink-kept'));
   for (const what of ['fairs?*', 'profiles?*', 'rpc/touch_visit']) {
     await s.route(API + what, fail);
     await s.goto('/');
@@ -85,11 +97,11 @@ test('addresses that make no sense lead home', async ({ browser }) => {
   const { s, p } = await pair(browser, 'כתובות');
   for (const path of ['/fair/abc', '/fair/5.5', '/fair/-1', '/fair/1e3', '/chat/abc', '/stall/abc', '/nothing/here', '/fair/999999999']) {
     await s.goto(path);
-    await expect(s.getByRole('heading', { level: 1 })).toHaveText(/ירידים שמחפשים דוכנים|הודעות/);
+    await expect(s.getByRole('heading', { level: 1 })).toHaveText(/ירידים\s*שמחפשים\s*דוכנים|הודעות/);
   }
   for (const path of ['/manage/abc', '/request/abc', '/fair/abc/edit/details']) {
     await p.goto(path);
-    await expect(p.getByRole('heading', { level: 1 })).toHaveText(/שלום/);
+    await expect(p.getByRole('heading', { level: 1 })).toHaveText(/דוכנים\s*ליריד\s*שלך/);
   }
 });
 
@@ -99,7 +111,8 @@ test('signing up survives a failed save, and the news arrives without a reload',
   await becomeProducer(producer, 'הפקות הרשמה');
   const { page } = stall;
   await page.route(API + 'stall_private*', fail);
-  await becomeStall(stall, 'דוכן הרשמה');
+  await button(page, 'יש לי דוכן').click();
+  await fillStall(page, 'דוכן הרשמה', 'תכשיטים', ['חיפה והצפון'], '050-1111111');
   await expect(page.getByText('משהו השתבש')).toBeVisible();
   await page.reload(); // even now the phone is still asked for
   await expect(page.getByRole('heading', { name: 'כמה פרטים על הדוכן' })).toBeVisible();
@@ -134,9 +147,9 @@ test('a spot on the map reaches the stall without a reload, and so does a move',
   await opened;
   await put(1);
   await s.getByRole('link', { name: 'מקום 1 במפה' }).click();
-  await expect(s.locator('.card--call .title')).toHaveText('1');
+  await expect(s.locator('.spot-number')).toHaveText('1');
   await put(2);
-  await expect(s.locator('.card--call .title')).toHaveText('2');
+  await expect(s.locator('.spot-number')).toHaveText('2');
   await must(producer.db.from('map_assignments').delete().eq('fair_id', fair).eq('spot_id', 's2').select('spot_id'));
   await expect(s.getByText('עוד לא נקבע לך מקום ביריד.')).toBeVisible();
 });
@@ -218,16 +231,18 @@ test('saving waits for pictures that are still on their way', async ({ browser }
 test('"other" without a word is not saved as if nothing was chosen', async ({ browser }) => {
   const { stall, s } = await pair(browser, 'אחר');
   await s.goto('/profile/edit');
-  await s.locator('[data-other]').check({ force: true });
-  await button(s, 'שמירת השינויים').click();
-  await expect(s.getByText('צריך לכתוב איזו קטגוריה')).toBeVisible();
+  await button(s, 'הוספה').click();
+  await dialog(s).getByText('אחר', { exact: true }).click();
+  await button(dialog(s), 'שמירה').click();
+  await expect(s.getByText('צריך לכתוב מה מוכרים')).toBeVisible();
   await s.getByLabel('קטגוריה אחרת').fill('צעצועים מעץ');
+  await button(dialog(s), 'שמירה').click();
   await button(s, 'שמירת השינויים').click();
   await expect(s.getByText('הפרופיל נשמר')).toBeVisible();
   expect(await must(stall.db.from('stalls').select('category_other').eq('owner_id', stall.userId).single())).toEqual({ category_other: 'צעצועים מעץ' });
 });
 
-test('a slow cover does not undo what was written in the next step', async ({ browser }) => {
+test('a slow picture does not undo what was written meanwhile, and waits for the save', async ({ browser }) => {
   const producer = await person(browser);
   await becomeProducer(producer, 'הפקות שער');
   const { page } = producer;
@@ -236,23 +251,25 @@ test('a slow cover does not undo what was written in the next step', async ({ br
   await page.getByLabel('שם היריד').fill('יריד שער');
   await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(30));
   await page.getByLabel('עיר', { exact: true }).fill('חיפה');
-  await page.getByLabel('בחירת תמונה').setInputFiles(await picture(page));
   await button(page, 'המשך').click();
+  await button(page, /^תמונה/).click();
+  await page.getByLabel('העלאת תמונה שלי').setInputFiles(await picture(page));
+  await button(dialog(page), 'שמירה').click();
+  await expect(page.locator('.toast')).toHaveText('התמונה עוד עולה.');
+  await expect(dialog(page).getByText('התמונה שלך')).toBeVisible();
+  await button(dialog(page), 'שמירה').click();
   await button(page, /^טקסט/).first().click();
   await page.getByLabel('טקסט', { exact: true }).fill('הטקסט שלי');
-  await button(page, /^סוגי דוכנים/).first().click();
-  await page.locator('[data-t=name]').fill('ביתן');
-  await page.locator('[data-t=price]').fill('600');
-  await page.waitForTimeout(1800);
+  await chooseSizes(page, { M: '600' });
   await button(page, 'המשך').click();
   await expect(page.getByRole('heading', { name: 'מה חשוב לך לדעת על הדוכן?' })).toBeVisible();
   const [fair] = await must(producer.db.from('fairs').select('cover, blocks, stall_types(name, price)').eq('title', 'יריד שער'));
   expect(fair!.cover).toContain('/stall-photos/');
   expect(fair!.blocks[0].text).toBe('הטקסט שלי');
-  expect(fair!.stall_types).toEqual([{ name: 'ביתן', price: 600 }]);
+  expect(fair!.stall_types).toEqual([{ name: 'M', price: 600 }]);
 });
 
-test('a stall type taken off while the draft is being saved is gone from the fair too', async ({ browser }) => {
+test('a size taken off while the draft is being saved is gone from the fair too', async ({ browser }) => {
   const producer = await person(browser);
   await becomeProducer(producer, 'הפקות סוגים');
   const { page } = producer;
@@ -261,20 +278,18 @@ test('a stall type taken off while the draft is being saved is gone from the fai
   await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(30));
   await page.getByLabel('עיר', { exact: true }).fill('חיפה');
   await button(page, 'המשך').click();
-  await button(page, /^סוגי דוכנים/).first().click();
   await page.route(API + 'stall_types*', slow(600));
-  for (const [i, name] of ['נשאר', 'יורד'].entries()) {
-    if (i) await button(page, '+ סוג דוכן נוסף').click();
-    await page.locator('[data-t=name]').nth(i).fill(name);
-    await page.locator('[data-t=price]').nth(i).fill('100');
-  }
-  await page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('stall_types') && r.postData()!.includes('יורד'));
-  await button(page, 'מחיקה').nth(1).click(); // its row is on the way to the database right now
-  await expect(page.locator('[data-t=name]')).toHaveCount(1);
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('stall_types') && r.postData()!.includes('"L"'));
+  await chooseSizes(page, { S: '100', L: '100' });
+  await sent;
+  await page.locator('[data-do=sizes]').click();
+  await dialog(page).getByRole('checkbox', { name: 'L', exact: true }).uncheck(); // its row is on the way to the database right now
+  await button(dialog(page), 'שמירה').click();
+  await expect(page.locator('[data-t=price]')).toHaveCount(1);
   await button(page, 'המשך').click();
   await expect(page.getByRole('heading', { name: 'מה חשוב לך לדעת על הדוכן?' })).toBeVisible();
   const [fair] = await must(producer.db.from('fairs').select('stall_types(name)').eq('title', 'יריד סוגים'));
-  expect(fair!.stall_types).toEqual([{ name: 'נשאר' }]);
+  expect(fair!.stall_types).toEqual([{ name: 'S' }]);
 });
 
 /* ---------- two people at once ---------- */
@@ -302,7 +317,25 @@ test('a panel that became wrong closes, and the screen tells the truth', async (
   await must(stall.db.rpc('cancel', { p_id: id, p_reason: 'חולים' }));
   await dialog(p).locator('textarea').fill('סיבה');
   await button(dialog(p), 'ביטול ההשתתפות').click();
-  await expect(p.getByText('סיבת הביטול: חולים')).toBeVisible();
+  await expect(p.getByText('הסיבה לביטול')).toBeVisible();
+  await expect(p.getByText('חולים')).toBeVisible();
+});
+
+test('Back closes a panel and stays on its screen, also when news waited for the panel to close', async ({ browser }) => {
+  const { producer, stall, s } = await pair(browser, 'חזרה');
+  const id = await ask(stall, await makeFair(producer, 'יריד חזרה'));
+  await s.goto('/');
+  await s.locator('.tabbar').getByRole('link', { name: 'הירידים שלי' }).click();
+  await button(s, 'ביטול בקשה').click();
+  await expect(dialog(s)).toBeVisible();
+  await s.waitForTimeout(1500); // the live line is open
+  await must(producer.db.rpc('answer', { p_id: id, p_approve: true }));
+  await s.waitForTimeout(1000); // the news is here, and waits
+  await s.goBack();
+  await expect(dialog(s)).toHaveCount(0);
+  await expect(s.getByText('אושרת, עוד לא שילמת')).toBeVisible();
+  await expect(s.getByRole('heading', { name: 'הירידים שלי', level: 1 })).toBeVisible();
+  await expect(s).toHaveURL(/\/my$/);
 });
 
 test('a tap is not lost when news redraws the screen under the finger', async ({ browser }) => {
@@ -335,14 +368,14 @@ test('the request form is up to date, keeps what was typed, and Back only closes
   await must(producer.db.from('fairs').update({ questions: [question] }).eq('id', fair).select('id'));
   await button(s, 'בקשה להצטרף').click();
   await expect(dialog(s).getByText('צריכים חשמל?')).toBeVisible(); // added after the page was opened
-  await dialog(s).getByText('ביתן').click();
+  await dialog(s).getByText('M', { exact: true }).click();
   await dialog(s).getByText('כן', { exact: true }).click();
   await dialog(s).locator('[name=note]').fill('היי לכם');
   await s.goBack();
   await expect(dialog(s)).toHaveCount(0);
   await expect(s).toHaveURL(`/fair/${fair}`);
   await button(s, 'בקשה להצטרף').click();
-  await expect(dialog(s).getByRole('radio', { name: /ביתן/ })).toBeChecked();
+  await expect(dialog(s).getByRole('radio', { name: /^M/ })).toBeChecked();
   await expect(dialog(s).getByRole('radio', { name: 'כן' })).toBeChecked();
   await expect(dialog(s).locator('[name=note]')).toHaveValue('היי לכם');
 
@@ -418,7 +451,7 @@ test('a conversation never loses words: while sending, when sending fails, when 
 
   await must(producer.db.rpc('answer', { p_id: id, p_approve: true }));
   await expect(s.getByText('אושרת ליריד')).toBeVisible();
-  await expect(s.locator('[data-head] .chip')).toHaveText('אושרת, עוד לא שילמת');
+  await expect(s.locator('[data-head] .status')).toHaveText('אושרת, עוד לא שילמת');
   await expect(s.getByRole('link', { name: 'וואטסאפ' })).toBeVisible();
   await expect(box).toHaveValue('שנייה');
 
@@ -458,8 +491,8 @@ test('Back closes what is open, and a double tap is one tap', async ({ browser }
   await s.getByRole('link', { name: 'פרופיל' }).click();
   await s.getByRole('link', { name: 'הגדרות' }).click();
   await s.getByRole('heading', { name: 'הגדרות' }).waitFor();
-  await s.getByRole('link', { name: 'חזרה' }).dblclick();
-  await expect(s.getByRole('heading', { name: 'הפרופיל שלי' })).toBeVisible();
+  await s.locator('a.back').dblclick();
+  await expect(s.getByRole('heading', { name: 'דוכן ניווט' })).toBeVisible();
   await expect(s).toHaveURL('/profile');
 });
 
@@ -485,7 +518,7 @@ test('the second tap of a double tap never lands on the next screen', async ({ b
   await admin.from('fairs').update({ status: 'draft', published_at: null }).eq('id', draft);
   await p.goto(`/fair/${draft}/edit/questions`);
   await p.getByRole('heading', { name: 'מה חשוב לך לדעת על הדוכן?' }).waitFor();
-  await twice(p, button(p, 'המשך'));
+  await twice(p, button(p, 'המשך לפרסום'));
   await expect(button(p, 'פרסום היריד')).toBeVisible();
   expect((await admin.from('fairs').select('status').eq('id', draft).single()).data!.status).toBe('draft');
   await button(p, 'פרסום היריד').click(); // a moment later it works as usual
@@ -510,7 +543,7 @@ test('building a fair: the way out, the way back, and what "my fairs" means', as
   await becomeProducer(producer, 'הפקות דרך');
   const { page } = producer;
   await page.getByRole('link', { name: 'הירידים שלי' }).click();
-  await page.getByRole('link', { name: '+ יריד חדש' }).click();
+  await page.getByRole('link', { name: 'יריד חדש' }).click();
   await page.getByLabel('עיר', { exact: true }).fill('חיפה'); // no name yet
   await page.getByRole('link', { name: 'יציאה' }).click();
   await page.getByRole('link', { name: /יריד בלי שם/ }).click();
@@ -523,41 +556,51 @@ test('building a fair: the way out, the way back, and what "my fairs" means', as
   await expect(page).toHaveURL('/my');
   await page.getByRole('link', { name: /יריד דרך/ }).click();
   await button(page, 'המשך').click();
-  await button(page, /^סוגי דוכנים/).click();
+  await button(page, /^גודלי דוכנים/).click();
 
-  // a name without a price, a price without a name, sizes in centimetres
-  await page.locator('[data-t=name]').fill('ביתן');
-  await button(page, 'המשך').click();
-  await expect(page.getByText('חסר מחיר לסוג הדוכן')).toBeVisible();
-  await expect(page.locator('[data-t=price]')).toBeFocused();
+  // a size without a price, prices that are not prices, dimensions in centimetres
+  await page.locator('[data-do=sizes]').click();
+  const sizes = page.getByRole('dialog', { name: 'גודלי דוכנים' });
+  await sizes.getByRole('checkbox', { name: 'M', exact: true }).check();
+  for (const price of ['', '-50', '99999999999']) {
+    await sizes.locator('[data-t=price]:visible').fill(price);
+    await button(sizes, 'שמירה').click();
+    await expect(page.locator('.toast')).toContainText(price ? 'המחיר בשקלים שלמים' : 'חסר מחיר לגודל M');
+    await expect(sizes.locator('[data-t=price]:visible')).toBeFocused();
+  }
+  await sizes.locator('[data-t=price]:visible').fill('0');
+  await sizes.locator('[data-t=widthCm]:visible').fill('250');
+  await button(sizes, 'שמירה').click();
+  await expect(page.locator('.toast')).toContainText('המידות במטרים');
+  await sizes.locator('[data-t=widthCm]:visible').fill('2.5');
+  await button(sizes, 'שמירה').click();
+  await expect(sizes).toHaveCount(0);
+
+  // the same mistakes on the page itself
   await page.locator('[data-t=price]').fill('-50');
   await button(page, 'המשך').click();
-  await expect(page.getByText('חסר מחיר לסוג הדוכן')).toBeVisible();
-  await page.locator('[data-t=price]').fill('99999999999');
-  await button(page, 'המשך').click();
-  await expect(page.getByText('חסר מחיר לסוג הדוכן')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('חסר מחיר לגודל M');
+  await expect(page.locator('[data-t=price]')).toBeFocused();
   await page.locator('[data-t=price]').fill('0');
   await page.locator('[data-t=widthCm]').fill('250');
   await button(page, 'המשך').click();
-  await expect(page.getByText('המידות במטרים')).toBeVisible();
-  await page.locator('[data-t=widthCm]').fill('2.5');
-  await page.locator('[data-t=name]').fill('');
-  await button(page, 'המשך').click();
-  await expect(page.getByText('חסר שם לסוג הדוכן')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('המידות במטרים');
   await page.goBack(); // leaving now would lose it, so it asks
   await button(dialog(page), 'להישאר כאן').click();
-  await page.locator('[data-t=name]').fill('ביתן');
+  await page.locator('[data-t=widthCm]').fill('2.5');
   await button(page, 'המשך').click();
 
   // only for some categories, but which?
   await button(page, /שאלה משלי/).click();
   await page.locator('[data-q=text]').fill('כמה מתלים?');
   await page.getByText('רק קטגוריות מסוימות').click();
-  await button(page, 'המשך').click();
+  await button(page, 'המשך לפרסום').click();
   await expect(page.getByText('צריך לסמן לפחות קטגוריה אחת')).toBeVisible();
   await dialog(page).waitFor({ state: 'detached' });
-  await page.getByText('תכשיטים', { exact: true }).click();
-  await button(page, 'המשך').click();
+  await page.locator('[data-audience] .tile--add').click();
+  await dialog(page).getByText('תכשיטים', { exact: true }).click();
+  await button(dialog(page), 'שמירה').click();
+  await button(page, 'המשך לפרסום').click();
   await button(page, 'פרסום היריד').click();
   await expect(page.getByRole('navigation', { name: 'ניהול היריד' })).toBeVisible();
   await page.getByRole('link', { name: 'מפה' }).click();
@@ -613,7 +656,7 @@ test('editing a published fair: another tab, an empty link, unsaved changes', as
   const fair = await makeFair(producer, 'יריד עריכה');
   await page.goto(`/manage/${fair}/page`);
   await page.getByRole('link', { name: /^עמוד היריד/ }).click();
-  await button(page, /^סוגי דוכנים/).click();
+  await button(page, /^גודלי דוכנים/).click();
   await must(producer.db.from('stall_types').insert({ fair_id: fair, name: 'מטאב אחר', price: 900, position: 5 }).select());
   await page.locator('[data-t=price]').first().fill('450');
   await page.goBack();
@@ -621,7 +664,7 @@ test('editing a published fair: another tab, an empty link, unsaved changes', as
   await button(page, 'שמירת השינויים').click();
   await expect(page).toHaveURL(`/manage/${fair}/page`);
   const types = await must(producer.db.from('stall_types').select('name, price').eq('fair_id', fair).order('position'));
-  expect(types).toEqual([{ name: 'שולחן', price: 450 }, { name: 'ביתן', price: 600 }, { name: 'מטאב אחר', price: 900 }]);
+  expect(types).toEqual([{ name: 'S', price: 450 }, { name: 'M', price: 600 }, { name: 'מטאב אחר', price: 900 }]);
   await page.getByRole('link', { name: 'הירידים שלי' }).first().click();
   await expect(page).toHaveURL('/my');
 
@@ -640,7 +683,7 @@ test('the map: a name typed and then a drag, an occupied spot, and leaving witho
   await must(producer.db.rpc('answer', { p_id: id, p_approve: true }));
   await p.goto(`/manage/${fair}/map`);
   await p.getByRole('link', { name: 'בניית מפה' }).click();
-  await button(p, /שולחן/).click();
+  await button(p, 'דוכן S').click();
   await button(p, /אזור עם שם/).click();
   await p.getByLabel('שם האזור').fill('במה מרכזית');
   const spot = (await p.locator('[data-place]').filter({ hasText: '1' }).first().boundingBox())!;
@@ -651,12 +694,13 @@ test('the map: a name typed and then a drag, an occupied spot, and leaving witho
   await expect(p.locator('.map-area')).toHaveText('במה מרכזית');
   await p.goBack();
   await button(dialog(p), 'להישאר כאן').click();
-  await button(p, 'שמירת המפה').click();
+  await button(p, 'שמירה').click();
   await expect(p.getByRole('link', { name: 'עריכת המפה' })).toBeVisible();
   await expect(p.getByText('במה מרכזית')).toBeVisible();
 
   await button(p, /מקום 1/).click();
   await button(dialog(p), /דוכן מפה/).click();
+  await expect(button(p, /מקום 1 תפוס/)).toBeVisible();
   await p.getByRole('link', { name: 'עריכת המפה' }).click();
   await p.getByRole('heading', { name: 'עריכת המפה' }).waitFor();
   const taken = (await p.getByRole('button', { name: /מקום 1/ }).boundingBox())!;
@@ -687,7 +731,8 @@ test('the map: a name typed and then a drag, an occupied spot, and leaving witho
   await expect(button(p, /שיתוף/)).toHaveCount(0);
   await expect(p.getByRole('link', { name: 'הודעת פתיחה לקבוצה' })).toHaveCount(0);
   await p.goto('/my');
-  await expect(p.getByText('אין לך כרגע ירידים קרובים.')).toBeVisible();
+  await expect(p.getByRole('heading', { name: 'עברו' })).toBeVisible();
+  await expect(p.getByRole('link', { name: /יריד מפה/ })).toContainText('בוטל');
 });
 
 test('a role that somebody counts on stays', async ({ browser }) => {
@@ -708,7 +753,7 @@ test('long words break and nothing is pushed off the screen @layout', async ({ b
   await s.goto(`/fair/${fair}`);
   await expect(button(s, 'שיתוף')).toBeInViewport({ ratio: 1 });
   await p.goto(`/manage/${fair}`);
-  await expect(p.getByText('פתוח להרשמה')).toBeInViewport({ ratio: 1 });
+  await expect(button(p, 'שיתוף')).toBeInViewport({ ratio: 1 });
 });
 
 test('sharing: the menu of the phone, and a copied link when it is refused @touch', async ({ browser }) => {

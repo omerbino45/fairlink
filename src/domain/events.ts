@@ -1,6 +1,7 @@
 /** The wording of system messages. The database stores what happened; each side reads it from its own point of view. */
 import { dayText, hoursText } from '../lib/dates';
-import { dots, iso, shekels } from '../lib/text';
+import { iso, shekels } from '../lib/text';
+import { stallText } from './sizes';
 import type { Change, InboxRow, Message, Role } from './types';
 
 const pair = (v: unknown): [string | null, string | null] => (Array.isArray(v) ? [v[0] ?? null, v[1] ?? null] : [null, null]);
@@ -15,6 +16,12 @@ export function changeText(c: Change): { title: string; now: string; before: str
   const title = { date: 'התאריך השתנה', hours: 'השעות השתנו', place: 'המקום השתנה', price: 'המחיר השתנה' }[c.field];
   return { title, now: read(c.to), before: read(c.from) };
 }
+/** "השעות השתנו ל-10:00–16:00", "התאריך השתנה ליום שישי 8.1", "המקום השתנה: הנמל, חיפה" */
+export function changeLine(c: Change): string {
+  const { title, now } = changeText(c);
+  if (c.field === 'date' && pair(c.to)[0]) return `${title} ל${now}`;
+  return /^[\u2060-\u2069]*\d/.test(now) && c.field !== 'place' ? `${title} ל-${now}` : `${title}: ${iso(now)}`;
+}
 
 export function eventText(m: Pick<Message, 'side' | 'kind' | 'data'>, reader: Role): string {
   const mine = m.side === reader;
@@ -23,7 +30,7 @@ export function eventText(m: Pick<Message, 'side' | 'kind' | 'data'>, reader: Ro
   const other = m.side === 'stall' ? 'הדוכן' : 'המפיק';
   switch (m.kind) {
     case 'requested':
-      return dots(mine ? 'שלחת בקשה' : 'בקשה להצטרף', m.data.type, price);
+      return `${mine ? 'שלחת בקשה' : 'בקשה להצטרף'}${m.data.type ? ` ל${stallText(m.data.type)}` : ''}${m.data.price ? ` ב-${price}` : ''}`;
     case 'invited':
       return mine ? 'שלחת הזמנה ליריד' : 'הוזמנת ליריד';
     case 'approved':
@@ -35,13 +42,13 @@ export function eventText(m: Pick<Message, 'side' | 'kind' | 'data'>, reader: Ro
     case 'cancelled':
       return mine ? `ביטלת${reason}` : `${other} ביטל${reason}`;
     case 'paid_reported':
-      return dots(mine ? 'דיווחת ששילמת' : 'הדוכן דיווח ששילם', price);
+      return `${mine ? 'דיווחת ששילמת' : 'הדוכן דיווח ששילם'}${price && ` ${price}`}`;
     case 'paid':
       return mine ? 'אישרת את התשלום' : 'המפיק אישר את התשלום';
     case 'unpaid':
       return mine ? 'סימנת שהתשלום עוד לא התקבל' : 'המפיק סימן שהתשלום עוד לא התקבל';
     case 'fair_changed':
-      return (m.data.changes ?? []).map((c) => { const t = changeText(c); return `${t.title}: ${t.now}`; }).join(' · ') || 'פרטי היריד השתנו';
+      return (m.data.changes ?? []).map(changeLine).join('\n') || 'פרטי היריד השתנו';
     case 'fair_cancelled':
       return 'היריד בוטל';
     case 'stall_left': {

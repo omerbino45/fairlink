@@ -5,17 +5,19 @@
  */
 import { createFair, deleteDraft, getFair, NO_PAY, payDetails, saveFair, savePayDetails, saveTypes, setFairStatus, typeIsReady, type FairDraft } from '../api/fairs';
 import { session } from '../api/session';
-import { ALL_CITIES, CATEGORIES, lookupCity, REGIONS } from '../data/constants';
+import { ALL_CITIES, CATEGORIES, lookupCity, MAX_VISITORS, REGIONS } from '../data/constants';
 import { endsBeforeStart, fairState, whenWhere } from '../domain/fairs';
 import { questionProblem, uid } from '../domain/questions';
+import type { Size } from '../domain/sizes';
 import type { Block, Fair, PayDetails, StallType } from '../domain/types';
 import { today } from '../lib/dates';
 import { find, flag, html, on, webLink, type Html } from '../lib/html';
 import { icon } from '../lib/icons';
 import { Outdated, UserError } from '../lib/supabase';
 import { beforeLeave, forgetGuard, go, Redirect, refresh, up, type Params, type Screen } from '../nav';
-import { actions, backLink, checkedOf, complain, coverArt, field, isMobile, pillChecks, point, showError } from '../ui/kit';
-import { mountSinglePhoto, uploading, uploadsDone } from '../ui/photoPicker';
+import { mountCategories } from '../ui/categoryPicker';
+import { actions, complain, fairPicture, field, isMobile, point, showError } from '../ui/kit';
+import { uploading, uploadsDone } from '../ui/photoPicker';
 import { askToLeave, confirmSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { pageStep } from './wizardPage';
@@ -49,11 +51,12 @@ export interface Step {
 
 const newFair = (): Fair => ({
   id: 0, producerId: session().producer!.id, title: '', region: '', city: '', address: '', startDate: null, endDate: null, startTime: '10:00', endTime: '16:00',
-  categories: [], cover: '', status: 'draft', externalUrl: '', questions: [], isSample: false, publishedAt: null, producer: session().producer!,
+  categories: [], visitors: null, cover: '', status: 'draft', externalUrl: '', questions: [], isSample: false, publishedAt: null, producer: session().producer!,
   blocks: [{ id: uid(), type: 'text' }, { id: uid(), type: 'types' }] as Block[], types: [],
 });
 let newTypes = 0;
-export const newType = (): StallType => ({ id: --newTypes, fairId: 0, position: 0, code: '', name: '', price: NaN, widthCm: null, depthCm: null, fits: '', suits: '', soldOut: false });
+/** The letter is also the name: the database wants one, and nobody sees it. */
+export const newType = (size: Size): StallType => ({ id: --newTypes, fairId: 0, position: 0, code: size, name: size, price: NaN, widthCm: null, depthCm: null, fits: '', suits: '', soldOut: false });
 
 /** What is still missing before a fair can be published, and the step that fixes it. */
 export function missing(fair: Fair, pay: PayDetails): { step: StepId; text: string }[] {
@@ -67,7 +70,7 @@ export function missing(fair: Fair, pay: PayDetails): { step: StepId; text: stri
     if (!webLink(fair.externalUrl)) out.push({ step: 'page', text: 'קישור תקין להרשמה' });
     return out;
   }
-  if (!fair.types.some(typeIsReady)) out.push({ step: 'page', text: 'סוג דוכן אחד לפחות' });
+  if (!fair.types.some(typeIsReady)) out.push({ step: 'page', text: 'גודל דוכן אחד לפחות' });
   if (fair.questions.some((q) => questionProblem(q))) out.push({ step: 'questions', text: 'שאלה שלא הושלמה' });
   if (pay.payApp && !isMobile(pay.payPhone)) out.push({ step: 'publish', text: 'מספר נייד לתשלום' });
   if (fair.status === 'draft' && pay.payDue && pay.payDue < today()) out.push({ step: 'publish', text: 'תאריך לתשלום שעוד לא עבר' });
@@ -75,25 +78,32 @@ export function missing(fair: Fair, pay: PayDetails): { step: StepId; text: stri
 }
 
 /* ---------- step 1 ---------- */
+/** Empty is fine; NaN = not a number of people. */
+const visitorsIn = (input: HTMLInputElement): number | null => {
+  if (!input.value && !input.validity.badInput) return null;
+  const n = Number(input.value || NaN);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_VISITORS ? n : NaN;
+};
+
 function detailsStep({ fair, changed }: Work): Step {
   let several = !!fair.endDate && fair.endDate !== fair.startDate;
   const known = !!lookupCity(fair.city);
   return {
-    problem: () => (several && !fair.endDate ? 'חסר תאריך סיום, אחרי תאריך ההתחלה.' : ''),
-    show: (root) => find<HTMLInputElement>(root, '[name=endDate]'),
+    problem: () => (several && !fair.endDate ? 'חסר תאריך סיום, אחרי תאריך ההתחלה.' : Number.isNaN(fair.visitors) ? 'מספר המבקרים הוא מספר שלם, עד מיליון.' : ''),
+    show: (root) => find<HTMLInputElement>(root, several && !fair.endDate ? '[name=endDate]' : '[name=visitors]'),
     body: html`
       ${field({ name: 'title', label: 'שם היריד', value: fair.title, required: true, max: 120, placeholder: 'למשל: יריד החורף בחצר' })}
       <div class="grid grid-cols-2 gap-3">${field({ name: 'startDate', label: 'תאריך', type: 'date', value: fair.startDate, required: true, attrs: html`min="${today()}"` })}
         <div data-end ${flag(!several, 'hidden')}>${field({ name: 'endDate', label: 'עד תאריך', type: 'date', value: several ? fair.endDate : '' })}</div></div>
-      <label class="flex items-center gap-3 min-h-[2.75rem]"><input type="checkbox" data-several ${flag(several, 'checked')}><span class="strong">יריד של כמה ימים</span></label>
+      <label class="check -my-2"><input type="checkbox" data-several ${flag(several, 'checked')}>יריד של כמה ימים</label>
       ${field({ name: 'city', label: 'עיר', value: fair.city, required: true, max: 60, attrs: html`list="cities" autocomplete="off"` })}
       <datalist id="cities">${ALL_CITIES.map((c) => html`<option value="${c}"></option>`)}</datalist>
-      <label class="flex flex-col gap-1.5" data-region ${flag(known || !fair.city, 'hidden')}><span class="label">אזור</span><select class="field" name="region"><option value="">בחירת אזור</option>${REGIONS.map((r) => html`<option ${flag(r === fair.region, 'selected')}>${r}</option>`)}</select><span class="hint">לא מצאנו את העיר ברשימה, אז צריך לבחור אזור</span></label>
-      <hr class="divider"><p class="over">לא חובה</p>
+      <label class="flex flex-col gap-1.5" data-region ${flag(known || !fair.city, 'hidden')}><span class="label">אזור</span><select class="field" name="region"><option value="">בחירת אזור</option>${REGIONS.map((r) => html`<option ${flag(r === fair.region, 'selected')}>${r}</option>`)}</select></label>
+      <p class="rule pt-4 muted">לא חובה</p>
       <div class="grid grid-cols-2 gap-3">${field({ name: 'startTime', label: 'משעה', type: 'time', value: fair.startTime?.slice(0, 5) ?? '' })}${field({ name: 'endTime', label: 'עד שעה', type: 'time', value: fair.endTime?.slice(0, 5) ?? '' })}</div>
       ${field({ name: 'address', label: 'כתובת', value: fair.address, placeholder: 'רחוב, מתחם או פארק', max: 200 })}
-      <div class="flex flex-col gap-1.5"><p class="label">תמונת שער</p><div data-cover></div></div>
-      <div class="flex flex-col gap-2"><div><p class="label">קטגוריות שמחפשים</p><p class="hint">בלי סימון: כל הקטגוריות</p></div>${pillChecks('categories', [...CATEGORIES], fair.categories, 'קטגוריות שמחפשים')}</div>`,
+      ${field({ name: 'visitors', label: 'כמה מבקרים צפויים?', type: 'number', value: fair.visitors, placeholder: 'למשל: 2000' })}
+      <div class="flex flex-col gap-1.5"><div><p class="label">קטגוריות שמחפשים</p><p class="hint">בלי בחירה: כל הקטגוריות</p></div><div data-categories></div></div>`,
     mount(root) {
       const input = (name: string) => find<HTMLInputElement>(root, `[name=${name}]`);
       const severalBox = find<HTMLInputElement>(root, '[data-several]');
@@ -109,18 +119,22 @@ function detailsStep({ fair, changed }: Work): Step {
           startTime: input('startTime').value || null,
           endTime: input('endTime').value || null,
           address: input('address').value.trim(),
+          visitors: visitorsIn(input('visitors')),
           city: city?.name ?? typed,
           region: city?.region ?? find<HTMLSelectElement>(root, '[name=region]').value,
-          categories: checkedOf(root, 'categories'),
         });
         changed();
       };
       on(root, 'input', 'input, select', read);
       on(root, 'change', 'input, select', read);
       severalBox.addEventListener('change', () => (find(root, '[data-end]').hidden = !severalBox.checked));
-      mountSinglePhoto(find(root, '[data-cover]'), fair.cover, (url) => html`<span class="photo w-28 shrink-0">${url ? html`<img src="${url}" alt="">` : coverArt}</span>`, 'בחירת תמונה', (url) => {
-        fair.cover = url;
-        changed();
+      mountCategories(find(root, '[data-categories]'), {
+        title: 'קטגוריות שמחפשים', back: 'פרטים', name: 'categories', options: CATEGORIES,
+        now: () => ({ categories: fair.categories, other: '' }),
+        onChange({ categories }) {
+          fair.categories = categories;
+          changed();
+        },
       });
     },
   };
@@ -131,16 +145,17 @@ function publishStep(work: Work): Step {
   const { fair, pay, published, changed } = work;
   const gaps = missing(fair, { ...pay, payApp: '' });
   const payment = html`
-    <section class="flex flex-col gap-3"><div><h2 class="heading">איך דוכנים משלמים לך?</h2><p class="hint">אפשר לבחור את שתי הדרכים, או אף אחת. רק דוכנים שאישרת רואים את הפרטים.</p></div>
-      <label class="choice"><input type="checkbox" data-by-phone ${flag(!!pay.payApp, 'checked')}><span class="strong">ביט או PayBox לפי מספר טלפון</span></label>
-      <div class="flex flex-col gap-3" data-phone ${flag(!pay.payApp, 'hidden')}>
-        <div class="seg" role="group" aria-label="באיזו אפליקציה">${[['bit', 'ביט'], ['paybox', 'PayBox'], ['both', 'שתיהן']].map(([id, label]) => html`<button type="button" data-app="${id}" aria-pressed="${String((pay.payApp || 'bit') === id)}">${label}</button>`)}</div>
+    <section class="flex flex-col gap-3.5"><div><h2 class="title-s">איך דוכנים משלמים לך?</h2><p class="hint">רק דוכנים שאישרת רואים את הפרטים</p></div>
+      <label class="check"><input type="checkbox" data-by-phone ${flag(!!pay.payApp, 'checked')}>ביט או PayBox לפי מספר טלפון</label>
+      <div class="flex flex-col gap-3.5" data-phone ${flag(!pay.payApp, 'hidden')}>
+        <div class="cells cells--three" role="group" aria-label="באיזו אפליקציה">${[['bit', 'ביט'], ['paybox', 'PayBox'], ['both', 'שתיהן']].map(([id, label]) => html`<button type="button" data-app="${id}" aria-pressed="${String((pay.payApp || 'bit') === id)}">${label}</button>`)}</div>
         ${field({ name: 'payPhone', label: 'מספר טלפון לתשלום', type: 'tel', value: pay.payPhone || (session().producer?.contact?.whatsapp ?? ''), placeholder: '050-1234567' })}</div>
-      ${field({ name: 'payText', label: 'דרך אחרת', type: 'textarea', value: pay.payText, placeholder: 'למשל: מזומן ביום היריד, או קישור לדף תשלום', max: 1000, hint: 'קישור שמדביקים כאן הופך ללחיץ', required: false })}
+      ${field({ name: 'payText', label: 'דרך אחרת', type: 'textarea', value: pay.payText, placeholder: 'למשל: מזומן ביום היריד, או קישור לדף תשלום', max: 1000, required: false })}
       ${field({ name: 'payDue', label: 'תאריך אחרון לתשלום', type: 'date', value: pay.payDue, required: false })}</section>`;
+  const summary = html`<div class="flex items-center gap-3"><span class="photo w-[5.25rem] h-[4.5rem]">${fairPicture(fair)}</span><div class="min-w-0"><p class="heading">${fair.title}</p><p class="muted">${whenWhere(fair)}</p></div></div>`;
   return {
     body: html`
-      ${!published && html`<div class="notice ${!gaps.length && 'notice--ok'}">${gaps.length ? html`<p class="strong">עוד חסר לפני פרסום:</p><ul>${gaps.map((g) => html`<li><a class="link" href="/fair/${fair.id}/edit/${g.step}">${g.text}</a></li>`)}</ul>` : html`<p><span class="strong">${fair.title}</span> · ${whenWhere(fair)}</p><p>הכול מוכן. אחרי הפרסום היריד מופיע אצל דוכנים, ואפשר להמשיך לערוך.</p>`}</div>`}
+      ${!published && (gaps.length ? html`<div class="notice notice--you"><p class="strong">עוד חסר לפני פרסום:</p><ul>${gaps.map((g) => html`<li><a class="link-in" href="/fair/${fair.id}/edit/${g.step}">${g.text}</a></li>`)}</ul></div>` : summary)}
       ${!fair.externalUrl && payment}
       ${!published && fair.id > 0 && html`<button type="button" class="link link--danger self-start" data-do="delete">מחיקת הטיוטה</button>`}`,
     mount(root) {
@@ -190,8 +205,8 @@ export async function wizard({ id, step: stepId }: Params): Promise<Screen> {
 
   /** Only what this step shows. Another step may be open in another tab. */
   async function store(): Promise<void> {
-    const { title, region, city, address, startDate, endDate, startTime, endTime, categories, cover, blocks, questions } = fair;
-    const details: FairDraft = { title, region, city, address, startDate, endDate, startTime, endTime, categories, cover };
+    const { title, region, city, address, startDate, endDate, startTime, endTime, categories, visitors, cover, blocks, questions } = fair;
+    const details: FairDraft = { title, region, city, address, startDate, endDate, startTime, endTime, categories, visitors };
     if (!fair.id) {
       fair.id = await createFair(key, { ...details, blocks, questions });
       if (location.pathname === '/fair/new') history.replaceState(history.state, '', `/fair/${fair.id}/edit/details`);
@@ -199,7 +214,7 @@ export async function wizard({ id, step: stepId }: Params): Promise<Screen> {
     else if (step!.id === 'questions') await saveFair(fair.id, { questions }, !published);
     else if (step!.id === 'publish') await savePayDetails(fair.id, pay);
     else {
-      await saveFair(fair.id, { blocks, externalUrl: webLink(fair.externalUrl) }, !published);
+      await saveFair(fair.id, { blocks, cover, externalUrl: webLink(fair.externalUrl) }, !published);
       const types = [...fair.types]; // as they are now: one that is taken off while this runs is deleted by the next save
       const gone = savedTypes.filter((id) => !types.some((t) => t.id === id));
       try {
@@ -255,14 +270,14 @@ export async function wizard({ id, step: stepId }: Params): Promise<Screen> {
   const exit = published ? `/manage/${fair.id}/page` : at > 0 ? `/fair/${fair.id}/edit/${shown[at - 1]!.id}` : '/my';
 
   return {
-    title: published ? `עריכה · ${fair.title}` : 'יריד חדש',
-    body: html`<div class="flex flex-col gap-5">
-      <div class="flex items-center justify-between">${published || at === 0 ? backLink(exit, published ? 'ביטול' : 'יציאה') : html`<a class="back" href="${exit}" data-up>${icon('chevronRight')}חזרה</a>`}<span class="small muted" data-note role="status">${!published && fair.id > 0 && 'נשמר כטיוטה'}</span></div>
-      ${!published && html`<ol class="steps" aria-label="שלבים">${shown.map((s, i) => html`<li class="${i < at && 'is-done'}" ${i === at && html`aria-current="step"`}>${i + 1} ${s.label}</li>`)}</ol>`}
+    title: published ? `עריכה, ${fair.title}` : 'יריד חדש',
+    body: html`<div class="flex flex-col gap-4">
+      <div class="flex items-center justify-between">${published || at === 0 ? html`<a class="back muted" href="${exit}" data-up>${published ? 'ביטול' : 'יציאה'}</a>` : html`<a class="back" href="${exit}" data-up>${icon('chevronRight')}חזרה</a>`}<span class="muted" data-note role="status">${!published && fair.id > 0 && 'נשמר כטיוטה'}</span></div>
+      ${!published && html`<ol class="steps" aria-label="שלבים">${shown.map((s, i) => html`<li class="${i < at && 'is-done'}" ${i === at && html`aria-current="step"`}>${s.label}</li>`)}</ol>`}
       <h1 class="title">${heading}</h1>${current.body}</div>`,
     bar: published
       ? html`<button type="button" class="btn btn--main w-full" data-do="save">שמירת השינויים</button>`
-      : html`<div class="flex gap-2">${at > 0 && html`<button type="button" class="btn btn--line flex-1" data-do="preview">איך זה ייראה</button>`}<button type="button" class="btn btn--main flex-1" data-do="${step.id === 'publish' ? 'publish' : 'next'}">${step.id === 'publish' ? 'פרסום היריד' : 'המשך'}</button></div>`,
+      : html`<div class="flex gap-2"><button type="button" class="btn btn--main flex-1" data-do="${step.id === 'publish' ? 'publish' : 'next'}">${step.id === 'publish' ? 'פרסום היריד' : step.id === 'questions' ? 'המשך לפרסום' : 'המשך'}</button>${at > 0 && html`<button type="button" class="btn flex-1" data-do="preview">איך זה ייראה</button>`}</div>`,
     mount(root) {
       note = (text) => !published && (find(root, '[data-note]').textContent = text);
       current.mount(root);

@@ -4,21 +4,41 @@ import { CITIES_BY_REGION } from './cities';
 export const REGIONS = ['תל אביב והמרכז', 'השרון', 'ירושלים והסביבה', 'חיפה והצפון', 'הדרום', 'יהודה ושומרון'] as const;
 export type Region = (typeof REGIONS)[number];
 
-export const CATEGORIES = [
-  'תכשיטים',
-  'אוכל וקינוחים',
-  'אמנות וקרמיקה',
-  "אופנה וינטג'",
-  'נרות וטיפוח',
-  'עור ואקססוריז',
-  'צמחים ובית',
-  'ספרים ותקליטים',
-  'מוצרי מזווה',
-] as const;
-export type Category = (typeof CATEGORIES)[number];
+/** Every category and its picture in public/art/categories, in the order they are shown. The names are also what is saved. */
+const CATEGORY_ART = {
+  'ביגוד והנעלה': 'fashion',
+  'תכשיטים': 'jewelry',
+  'תיקים ואקססוריז': 'accessories',
+  'תינוקות וילדים': 'kids',
+  'קרמיקה וכלי אוכל': 'tableware',
+  'טקסטיל ועיצוב לבית': 'decor',
+  'אמנות והדפסים': 'art',
+  'עבודות יד': 'crafts',
+  'טיפוח וקוסמטיקה': 'beauty',
+  'נרות וריחות': 'scents',
+  'קונדיטוריה ומאפים': 'bakery',
+  'אוכל': 'food',
+  'מעדנים ומזווה': 'pantry',
+  'משקאות': 'soft-drinks',
+  'יין ואלכוהול': 'alcohol',
+  'פירות וירקות': 'produce',
+  'צמחים ופרחים': 'plants',
+  'ספרים ומוזיקה': 'books-music',
+  "וינטג' ויד שנייה": 'vintage-secondhand',
+  'ספורט ופנאי': 'leisure',
+  'יודאיקה וחגים': 'judaica-holidays',
+  'חיות מחמד': 'pets',
+  'סדנאות והפעלות': 'workshops',
+} as const;
+export type Category = keyof typeof CATEGORY_ART;
+export const CATEGORIES = Object.keys(CATEGORY_ART) as Category[];
+export const categoryArt = (category: Category): string => `/art/categories/${CATEGORY_ART[category]}.webp`;
 
-/** Most categories a stall can pick from the list (plus an optional free "other"). */
-export const MAX_CATEGORIES = 3;
+/** Most categories a stall can pick from the list (plus an optional free "other"). The database checks it too. */
+export const MAX_CATEGORIES = 6;
+
+/** The most visitors a fair can expect. The database checks it too. */
+export const MAX_VISITORS = 1_000_000;
 
 /** In audience lists: stalls that wrote a category of their own. */
 export const OTHER_CATEGORY = 'אחר';
@@ -39,7 +59,7 @@ export function isRegion(value: string): value is Region {
 }
 
 export function isCategory(value: string): value is Category {
-  return (CATEGORIES as readonly string[]).includes(value);
+  return Object.hasOwn(CATEGORY_ART, value);
 }
 
 /* ---------- Cities ---------- */

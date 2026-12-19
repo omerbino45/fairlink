@@ -10,6 +10,10 @@ export interface Screen {
   tab?: Tab;
   /** A fixed bar with the screen's main action. */
   bar?: Html;
+  /** As tall as the phone, and it scrolls inside itself. */
+  fills?: boolean;
+  /** It looks for news by itself, so it is not drawn again after it opened from memory. */
+  fresh?: boolean;
   /** Connects events after the screen is on the page. May return a clean-up function. */
   mount?: (root: HTMLElement) => void | (() => void);
 }
@@ -23,7 +27,7 @@ export class Redirect extends Error {
   }
 }
 
-let show: (keepScroll: boolean) => Promise<void> = async () => {};
+let show: (keepScroll: boolean, y?: number) => Promise<void> = async () => {};
 /** Closes the top sheet or picture viewer, if there is one. */
 let closeTop: () => boolean = () => false;
 export function connect(draw: typeof show, close: typeof closeTop): void {
@@ -77,8 +81,15 @@ export async function go(path: string, replace = false): Promise<void> {
   await show(false);
 }
 
+/** Back was used to close a panel, so the address is on its way back to the screen that stays. */
+let returning: Promise<void> = Promise.resolve();
+let returned = (): void => {};
 /** Draws the current screen again with fresh data and stays at the same scroll position. */
-export const refresh = (): Promise<void> => show(true);
+export async function refresh(): Promise<void> {
+  await null; // closing a panel can ask for this a moment before `returning` is set
+  await returning; // until then the address is of another screen
+  await show(true);
+}
 /** Draws the current address from the start, for example after signing in or when loading failed. */
 export const reload = (): Promise<void> => show(false);
 
@@ -99,12 +110,17 @@ export function up(path: string): void {
 let undoing = false;
 /** The browser's own back and forward. The address has already changed when this runs. */
 async function moved(to: Entry | null): Promise<void> {
-  if (undoing) return void (undoing = false);
+  if (undoing) {
+    undoing = false;
+    return returned();
+  }
   const by = (to?.n ?? 0) - at;
   const stay = () => {
     leaving = 0;
     if (!by) return;
     undoing = true;
+    returning = new Promise((go) => (returned = go));
+    setTimeout(returned, 1000); // in case the browser never says that it is back
     history.go(-by);
   };
   if (closeTop()) return stay();
@@ -116,8 +132,7 @@ async function moved(to: Entry | null): Promise<void> {
   guard = null;
   at += by;
   try {
-    await show(false);
-    scrollTo(0, to?.y ?? 0);
+    await show(false, to?.y);
   } finally {
     leaving = 0;
   }

@@ -1,6 +1,7 @@
 /** Everything around the main journey: invitations, both roles, external fairs, closing and cancelling, the profile. */
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { becomeProducer, becomeStall, cleanUp, daysAhead, fillStall, makeFair, person } from './helpers';
+import { becomeProducer, becomeStall, chooseSizes, cleanUp, daysAhead, fillStall, makeFair, person, PRODUCER_HOME } from './helpers';
 
 test.afterEach(cleanUp);
 const stamp = () => crypto.randomUUID().slice(0, 6);
@@ -14,7 +15,7 @@ test('an invited stall answers the questions and is approved at once, or says no
   const p = producer.page;
   for (const stall of [name, other]) {
     await p.goto('/');
-    await p.getByPlaceholder('שם דוכן או מה הוא מוכר').fill(stall);
+    await p.getByPlaceholder('שם דוכן או מוצר').fill(stall);
     await p.getByRole('button', { name: 'הזמנה ליריד' }).click();
     await p.getByLabel(/כמה מילים/).fill('נשמח שתבואו');
     await p.getByRole('button', { name: 'שליחת ההזמנה' }).click();
@@ -25,7 +26,7 @@ test('an invited stall answers the questions and is approved at once, or says no
   await expect(yes.page.getByText('הוזמנת')).toBeVisible();
   await yes.page.getByRole('link', { name: 'לפרטים' }).click();
   await yes.page.getByRole('button', { name: /הוזמנת/ }).click();
-  await yes.page.getByRole('dialog').getByText('שולחן').click();
+  await yes.page.getByRole('dialog').getByText('S', { exact: true }).click();
   await yes.page.getByRole('button', { name: 'אישור והצטרפות' }).click();
   await expect(yes.page.getByText('אושרת, עוד לא שילמת')).toBeVisible();
 
@@ -36,10 +37,10 @@ test('an invited stall answers the questions and is approved at once, or says no
 
   await p.goto(`/manage/${fair}`);
   await expect(p.getByText('לא התאים לדוכן')).toBeVisible();
-  await p.getByRole('button', { name: /אושרו 1/ }).click();
+  await p.getByRole('button', { name: '1 אושרו' }).click();
   await expect(p.getByText(other)).toHaveCount(0);
   await p.getByRole('button', { name: 'סימון כשולם' }).click(); // cash, without a report
-  await expect(p.getByRole('button', { name: /שילמו 1/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: '1 שילמו' })).toBeVisible();
   for (const x of [producer, yes, no]) expect(x.errors).toEqual([]);
 });
 
@@ -54,10 +55,10 @@ test('one person with both roles switches sides, and fills the second profile on
   await page.getByLabel('שם ההפקה').fill('ההפקה שלי');
   await page.getByLabel('וואטסאפ').fill('0501234567');
   await page.getByRole('button', { name: 'יאללה, מתחילים' }).click();
-  await expect(page.getByRole('heading', { name: 'שלום, ההפקה שלי' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: PRODUCER_HOME })).toBeVisible();
 
   const fair = await makeFair(me, 'היריד שלי');
-  await page.getByPlaceholder('שם דוכן או מה הוא מוכר').fill('שני הצדדים');
+  await page.getByPlaceholder('שם דוכן או מוצר').fill('שני הצדדים');
   await expect(page.getByText('הדוכן שלך').first()).toBeVisible(); // cannot invite yourself
   await page.goto(`/fair/${fair}`);
   await expect(page.getByText('היריד שלך')).toBeVisible();
@@ -67,7 +68,7 @@ test('one person with both roles switches sides, and fills the second profile on
   await page.getByLabel(/^מפיק/).check();
   await expect(page.getByText('התפקיד עודכן')).toBeVisible(); // a new address would cut the save off
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'שלום, ההפקה שלי' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: PRODUCER_HOME })).toBeVisible();
   await expect(page.getByRole('group', { name: 'באיזה צד אני' })).toHaveCount(0);
   expect(me.errors).toEqual([]);
 });
@@ -91,7 +92,7 @@ test('a fair that is only a link', async ({ browser }) => {
   await page.getByLabel('קישור להרשמה').fill('example.com/form');
   await page.getByRole('button', { name: 'המשך' }).click();
   await page.getByRole('button', { name: 'פרסום היריד' }).click();
-  await expect(page.getByText('ההרשמה ליריד הזה היא בקישור שלך')).toBeVisible();
+  await expect(page.getByText('הבקשות ליריד הזה מגיעות לקישור שלך, לא לכאן.')).toBeVisible();
   const path = new URL(page.url()).pathname.replace('/manage', '/fair');
   await stall.page.goto(path);
   await expect(stall.page.getByRole('link', { name: 'בקשה להצטרף' })).toHaveAttribute('href', 'https://example.com/form');
@@ -105,15 +106,15 @@ test('closing, reopening, selling out and cancelling', async ({ browser }) => {
   const [p, s] = [producer.page, stall.page];
   await p.goto(`/manage/${fair}/page`);
   await p.getByRole('button', { name: 'סגירת הרשמה' }).click();
-  await expect(p.getByText('הרשמה סגורה')).toBeVisible();
+  await expect(p.getByRole('heading', { name: 'ההרשמה סגורה' })).toBeVisible();
   await s.goto(`/fair/${fair}`);
   await expect(s.getByRole('button', { name: 'ההרשמה סגורה' })).toBeDisabled();
   await p.getByRole('button', { name: 'פתיחת ההרשמה מחדש' }).click();
-  await expect(p.getByText('פתוח להרשמה')).toBeVisible();
+  await expect(p.getByRole('heading', { name: 'ההרשמה פתוחה' })).toBeVisible();
 
-  // both types are marked as sold out
+  // both sizes are marked as sold out
   await p.getByRole('link', { name: /^עמוד היריד/ }).click();
-  await p.getByRole('button', { name: /^סוגי דוכנים/ }).click();
+  await p.getByRole('button', { name: /^גודלי דוכנים/ }).click();
   for (const i of [0, 1]) await p.locator('[data-t=soldOut]').nth(i).check();
   await p.getByRole('button', { name: 'שמירת השינויים' }).click();
   await expect(p).toHaveURL(`/manage/${fair}/page`);
@@ -122,7 +123,7 @@ test('closing, reopening, selling out and cancelling', async ({ browser }) => {
 
   await p.getByRole('button', { name: 'ביטול היריד' }).click();
   await p.getByRole('dialog').getByRole('button', { name: 'ביטול היריד' }).click();
-  await expect(p.getByText('היריד בוטל ונשמר בהיסטוריה')).toBeVisible();
+  await expect(p.locator('.notice')).toHaveText('היריד בוטל');
   await s.reload();
   await expect(s.getByRole('button', { name: 'היריד בוטל' })).toBeDisabled();
   for (const x of [producer, stall]) expect(x.errors).toEqual([]);
@@ -134,6 +135,14 @@ test('the full profile with a picture, a draft that comes back, and signing out'
   const { page } = stall;
   await page.getByRole('link', { name: 'פרופיל', exact: true }).click();
   await page.getByRole('link', { name: 'עריכת פרופיל' }).click();
+  await page.getByRole('button', { name: 'הוספה' }).click(); // up to 6 categories, and one in the stall's own words
+  const choice = page.getByRole('dialog');
+  for (const c of ['קרמיקה וכלי אוכל', 'אמנות והדפסים', 'עבודות יד', 'נרות וריחות', "וינטג' ויד שנייה"]) await choice.getByText(c, { exact: true }).click();
+  await expect(choice.getByRole('checkbox', { name: 'חיות מחמד' })).toBeDisabled();
+  await choice.getByRole('checkbox', { name: 'אחר' }).check();
+  await choice.getByLabel('קטגוריה אחרת').fill('צעצועים');
+  await choice.getByRole('button', { name: 'שמירה' }).click();
+  await expect(page.getByRole('button', { name: 'שינוי', exact: true })).toBeVisible();
   await page.getByLabel('תיאור').fill('עבודת יד מכסף');
   await page.getByLabel('אינסטגרם').fill('https://www.instagram.com/my.stall/');
   await page.getByLabel('ממחיר').fill('40');
@@ -144,6 +153,7 @@ test('the full profile with a picture, a draft that comes back, and signing out'
   await expect(page.locator('[data-photos] img')).toHaveCount(2);
   await page.getByRole('button', { name: 'שמירת השינויים' }).click();
   await expect(page.getByRole('heading', { name: 'דוכן פרופיל' })).toBeVisible();
+  await expect(page.getByText("תכשיטים, קרמיקה וכלי אוכל, אמנות והדפסים, עבודות יד, נרות וריחות, וינטג' ויד שנייה, צעצועים")).toBeVisible();
   await expect(page.getByRole('link', { name: '@my.stall' })).toHaveAttribute('href', 'https://www.instagram.com/my.stall/');
   await page.getByRole('button', { name: 'תמונה 1', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('1 / 2')).toBeVisible();
@@ -163,7 +173,8 @@ test('a draft is kept, continued and deleted', async ({ browser }) => {
   const producer = await person(browser);
   await becomeProducer(producer, 'הפקות טיוטה');
   const { page } = producer;
-  await page.getByRole('link', { name: '+ יריד חדש' }).click();
+  await page.goto('/my');
+  await page.getByRole('link', { name: 'יריד חדש' }).click();
   await page.getByLabel('שם היריד').fill('טיוטה שלי');
   await page.getByRole('link', { name: 'יציאה' }).click(); // before the automatic save
   await page.getByRole('link', { name: 'הירידים שלי' }).click();
@@ -182,7 +193,8 @@ test('a draft is kept, continued and deleted', async ({ browser }) => {
 
 test('a fair cannot end before it starts, and Bit needs a mobile number', async ({ browser }) => {
   const { page, errors } = await person(browser).then(async (p) => (await becomeProducer(p, 'הפקות שעות'), p));
-  await page.getByRole('link', { name: '+ יריד חדש' }).click();
+  await page.goto('/my');
+  await page.getByRole('link', { name: 'יריד חדש' }).click();
   await page.getByLabel('שם היריד').fill('יריד ערב');
   await page.getByLabel('תאריך', { exact: true }).fill(daysAhead(20));
   await page.getByLabel('עיר', { exact: true }).fill('חיפה');
@@ -194,17 +206,25 @@ test('a fair cannot end before it starts, and Bit needs a mobile number', async 
   await page.getByRole('button', { name: 'המשך' }).click();
   await expect(page).toHaveURL(/\/edit\/page$/);
 
-  await page.getByRole('button', { name: /^סוגי דוכנים/ }).click();
-  await page.getByLabel('שם הסוג').fill('שולחן');
-  await page.getByLabel('מחיר').fill('300');
+  await chooseSizes(page, { S: '300' });
   await page.getByRole('button', { name: 'המשך' }).click();
-  await page.getByRole('button', { name: 'המשך' }).click();
+  await page.getByRole('button', { name: 'המשך לפרסום' }).click();
   await page.getByText('ביט או PayBox לפי מספר טלפון').click();
   await page.getByLabel('מספר טלפון לתשלום').fill('03-5555555');
   await page.getByRole('button', { name: 'פרסום היריד' }).click();
   await expect(page.getByText('חסר: מספר נייד לתשלום.')).toBeVisible();
   await page.getByLabel('מספר טלפון לתשלום').fill('050-5555555');
   await page.getByRole('button', { name: 'פרסום היריד' }).click();
-  await expect(page.getByText('פתוח להרשמה')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveText('היריד פורסם');
   expect(errors).toEqual([]);
+});
+
+test('an address without https moves to the secure one, and keeps the place', async ({ page }) => {
+  for (const [file, path] of [['index.html', '/fair/7?x=1#end'], ['public/privacy.html', '/privacy']] as const) {
+    const html = readFileSync(file, 'utf8').replace(/<script type="module".*<\/script>/, '');
+    await page.route(/^https?:\/\/fairlink\.example\//, (r) => r.fulfill({ contentType: 'text/html', body: r.request().url().startsWith('http:') ? html : '<h1>secure</h1>' }));
+    await page.goto(`http://fairlink.example${path}`).catch(() => {}); // cut off by the move itself
+    await expect(page).toHaveURL(`https://fairlink.example${path}`);
+    await page.unrouteAll();
+  }
 });

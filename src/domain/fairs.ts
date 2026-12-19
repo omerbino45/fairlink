@@ -1,7 +1,7 @@
 /** Rules about fairs: state, prices, and what each side's feed shows first. */
 import { OTHER_CATEGORY } from '../data/constants';
 import { dayText, hoursText, today, weekdaysOf } from '../lib/dates';
-import { dots, ltr, shekels } from '../lib/text';
+import { listed, ltr, shekels } from '../lib/text';
 import type { Fair, Stall } from './types';
 
 export type FairState = 'draft' | 'open' | 'closed' | 'cancelled' | 'ended';
@@ -13,16 +13,16 @@ export function fairState(fair: Pick<Fair, 'status' | 'startDate' | 'endDate'>, 
   return last && last < now ? 'ended' : fair.status;
 }
 
-export const FAIR_STATE_CHIP: Record<FairState, { text: string; tone: string }> = {
+export const FAIR_STATUS: Record<FairState, { text: string; tone: string }> = {
   draft: { text: 'טיוטה', tone: 'you' },
-  open: { text: 'פתוח להרשמה', tone: 'ok' },
+  open: { text: 'פתוח להרשמה', tone: 'open' },
   closed: { text: 'הרשמה סגורה', tone: 'them' },
   cancelled: { text: 'בוטל', tone: '' },
   ended: { text: 'הסתיים', tone: '' },
 };
 
-export const whenText = (fair: Fair): string => dots(dayText(fair.startDate, fair.endDate), hoursText(fair.startTime, fair.endTime));
-export const whenWhere = (fair: Fair): string => dots(whenText(fair), fair.city);
+export const whenText = (fair: Fair): string => listed(dayText(fair.startDate, fair.endDate), hoursText(fair.startTime, fair.endTime));
+export const whenWhere = (fair: Fair): string => listed(whenText(fair), fair.city);
 
 /** 17:00–16:00 on one day is a mistake. A night fair that ends by 06:00 is not, and neither is Friday 18:00 to Saturday 14:00. */
 export const endsBeforeStart = (f: Pick<Fair, 'startDate' | 'endDate' | 'startTime' | 'endTime'>): boolean =>

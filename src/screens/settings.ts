@@ -6,7 +6,7 @@ import { PHOTO_CREDITS } from '../data/photoCredits';
 import { fairIsLive } from '../domain/participations';
 import type { Fair, Participation } from '../domain/types';
 import { flag, html, on } from '../lib/html';
-import { icon } from '../lib/icons';
+import { logo } from '../lib/icons';
 import { iso } from '../lib/text';
 import { refreshInbox, stopLive } from '../live';
 import { go, refresh, type Screen } from '../nav';
@@ -15,8 +15,6 @@ import { confirmSheet, forSheet, openSheet } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { ROLE_OPTIONS } from './onboarding';
 
-const NOTES = { stall: 'רואים ירידים ומגישים בקשות', producer: 'בונים ירידים ומקבלים בקשות', both: 'מתג "דוכן | מפיק" בראש האפליקציה' };
-
 /* ---------- deleting the account ---------- */
 /** The stalls in a published fair have to hear from the producer first. */
 function cancelFirst(fairs: readonly Fair[]): void {
@@ -24,7 +22,7 @@ function cancelFirst(fairs: readonly Fair[]): void {
   openSheet(
     `קודם מבטלים את ${one ? 'היריד' : 'הירידים'}`,
     html`<p class="prose">${one ? 'יש לך יריד שפורסם ועוד לא הסתיים. כשמבטלים אותו' : 'יש לך ירידים שפורסמו ועוד לא הסתיימו. כשמבטלים אותם'}, הדוכנים מקבלים הודעה. אחר כך אפשר למחוק את החשבון.</p>
-      ${fairs.map((f) => fairRow(f, `/manage/${f.id}/page`, html`<span class="muted">${icon('chevronLeft')}</span>`))}`,
+      <div class="rows">${fairs.map((f) => fairRow(f, `/manage/${f.id}/page`))}</div>`,
   );
 }
 
@@ -68,22 +66,19 @@ export async function settings(): Promise<Screen> {
     title: 'הגדרות',
     tab: 'me',
     body: html`
-      <div class="flex flex-col gap-5">
-        ${backLink('/profile')}
-        <h1 class="title">הגדרות</h1>
-        <section class="flex flex-col gap-2"><h2 class="over">התפקיד שלי</h2>
-          <div class="card rows" role="radiogroup" aria-label="התפקיד שלי">
-            ${ROLE_OPTIONS.map((o) => html`<label class="row cursor-pointer"><input type="radio" name="role" value="${o.id}" ${flag(o.id === now, 'checked')}><span><span class="strong block">${o.short}</span><span class="small muted">${NOTES[o.id]}</span></span></label>`)}
-          </div></section>
-        <section class="flex flex-col gap-2"><h2 class="over">חשבון</h2>
-          <div class="card rows">
-            <div class="row"><span class="min-w-0"><span class="strong block">מחובר עם גוגל</span><bdi class="small muted block truncate">${session().email}</bdi></span></div>
-            <button type="button" class="row link--danger strong" data-do="leave">יציאה מהחשבון</button>
-          </div>
-          <button type="button" class="link link--danger self-start" data-do="remove">מחיקת החשבון</button></section>
-        <p class="hint">את פרטי העסק, האזורים והתמונות משנים ב"עריכת פרופיל".</p>
-        <p class="hint">${PHOTO_CREDITS}</p>
-      </div>`,
+      ${backLink('/profile', 'פרופיל')}
+      <h1 class="title-l pt-3 pb-1">הגדרות</h1>
+      <section class="group"><h2 class="title-s">התפקיד שלי</h2>
+        <div class="rows" role="radiogroup" aria-label="התפקיד שלי">
+          ${ROLE_OPTIONS.map((o) => html`<label class="check min-h-[3.25rem] heading"><input type="radio" name="role" value="${o.id}" ${flag(o.id === now, 'checked')}>${o.short}</label>`)}
+        </div></section>
+      <section class="group"><h2 class="title-s">חשבון</h2>
+        <div class="rows">
+          <div class="row">${logo('google')}<span class="min-w-0"><span class="heading block">מחובר עם גוגל</span><bdi class="small muted block truncate">${session().email}</bdi></span></div>
+          <div class="flex flex-col items-start pt-1"><button type="button" class="link link--danger" data-do="leave">יציאה מהחשבון</button>
+            <button type="button" class="link link--plain" data-do="remove">מחיקת החשבון</button></div>
+        </div></section>
+      <p class="hint pt-6">${PHOTO_CREDITS}</p>`,
     mount(root) {
       on(root, 'change', '[name=role]', (el) => {
         const next = (el as HTMLInputElement).value;

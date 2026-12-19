@@ -1,6 +1,6 @@
 /** Requests, invitations, payments and conversations. Every change goes through a database function. */
 import type { Answer, InboxRow, Message, Participation, Role, Stall } from '../domain/types';
-import { act, supabase, take } from '../lib/supabase';
+import { act, keepAs, supabase, take } from '../lib/supabase';
 import { FAIR_COLUMNS, toFair } from './fairs';
 import { fromRow } from './rows';
 import { role, session } from './session';
@@ -11,27 +11,39 @@ function toParticipation(row: unknown): Participation {
   return { ...fromRow<Participation>(row), fair: toFair((row as { fair: unknown }).fair) };
 }
 
+interface LinkRow {
+  id: number;
+  fair_id: number;
+}
+const one = (id: number) => supabase.from('participations').select(COLUMNS).eq('id', id).maybeSingle();
+const inFairs = (fairIds: readonly number[]) => supabase.from('participations').select(COLUMNS).in('fair_id', [...fairIds]).order('created_at', { ascending: false });
+/** Every row in a list is complete, so its own screen can open from it. */
+function toParticipations(rows: LinkRow[]): Participation[] {
+  for (const row of rows) keepAs(one(row.id), row);
+  return rows.map(toParticipation);
+}
+
 /** All of the stall's requests and invitations. */
 export async function myParticipations(): Promise<Participation[]> {
-  return (await take(supabase.from('participations').select(COLUMNS).eq('stall_id', session().stall!.id).order('updated_at', { ascending: false }))).map(toParticipation);
+  return toParticipations(await take(supabase.from('participations').select(COLUMNS).eq('stall_id', session().stall!.id).order('updated_at', { ascending: false })));
 }
 
 /** Everyone connected to this producer's fairs, or to one fair. */
 export async function participationsOf(fairIds: readonly number[]): Promise<Participation[]> {
   if (!fairIds.length) return [];
-  return (await take(supabase.from('participations').select(COLUMNS).in('fair_id', [...fairIds]).order('created_at', { ascending: false }))).map(toParticipation);
+  const rows = await take<LinkRow[]>(inFairs(fairIds));
+  if (fairIds.length > 1) for (const id of fairIds) keepAs(inFairs([id]), rows.filter((row) => row.fair_id === id));
+  return toParticipations(rows);
 }
 
 export async function getParticipation(id: number): Promise<Participation | null> {
-  const row = await take(supabase.from('participations').select(COLUMNS).eq('id', id).maybeSingle());
+  const row = await take(one(id));
   return row ? toParticipation(row) : null;
 }
 
 export async function myParticipationIn(fairId: number): Promise<Participation | null> {
-  const mine = session().stall;
-  if (!mine) return null;
-  const row = await take(supabase.from('participations').select(COLUMNS).eq('fair_id', fairId).eq('stall_id', mine.id).maybeSingle());
-  return row ? toParticipation(row) : null;
+  if (!session().stall) return null;
+  return (await myParticipations()).find((p) => p.fairId === fairId) ?? null;
 }
 
 type Row = { id: number };
@@ -45,11 +57,14 @@ export const setPayment = (id: number, payment: Participation['payment']): Promi
   act(supabase.rpc('set_payment', { p_id: id, p_payment: payment }));
 
 /* ---------- stalls ---------- */
+const oneStall = (id: number) => supabase.from('stalls').select().eq('id', id).maybeSingle();
 export async function allStalls(): Promise<Stall[]> {
-  return fromRow(await take(supabase.from('stalls').select().eq('active', true).order('created_at', { ascending: false }).limit(500)));
+  const rows = await take<{ id: number }[]>(supabase.from('stalls').select().eq('active', true).order('created_at', { ascending: false }).limit(500));
+  for (const row of rows) keepAs(oneStall(row.id), row);
+  return fromRow(rows);
 }
 export async function getStall(id: number): Promise<Stall | null> {
-  return fromRow(await take(supabase.from('stalls').select().eq('id', id).maybeSingle()));
+  return fromRow(await take(oneStall(id)));
 }
 export interface PastFair {
   fairId: number;

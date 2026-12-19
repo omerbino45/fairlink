@@ -3,73 +3,103 @@
  * A new design starts here. Nothing outside src/theme/ may name a colour, a font or a shadow
  * (Tailwind has those utilities switched off, and src/theme/theme.test.ts checks it).
  */
-@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&family=Suez+One&display=swap');
+/* The fonts are in public/fonts/, so no screen waits for another site. Latin comes first, and Hebrew wins where both have a sign */
+@font-face {
+  font-family: 'Assistant';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/assistant-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Assistant';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/assistant-hebrew.woff2') format('woff2');
+  unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+}
+@font-face {
+  font-family: 'Suez One';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/suez-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Suez One';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/suez-hebrew.woff2') format('woff2');
+  unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
+}
 
 :root {
   --font-body: 'Assistant', system-ui, sans-serif;
-  --font-display: 'Suez One', 'Assistant', Georgia, serif;
+  --font-display: 'Suez One', 'Assistant', Georgia, serif; /* titles; the logo is a drawing, not a font */
 
-  /* surfaces */
-  --ground: #fbf6ee;
-  --surface: #ffffff;
-  --sunken: #f3eadb;
-  --overlay: rgb(28 25 23 / 0.55);
+  /* surfaces: white page, soft bands and boxes */
+  --ground: #ffffff;
+  --sunken: #f5f3f1;
+  --overlay: rgb(20 22 21 / 0.5);
 
   /* text */
   --text: #1c1917;
-  --text-soft: #44403c;
-  --text-muted: #6b635b;
+  --text-muted: #5f5a55;
 
-  /* lines */
-  --line: #eadfcf;
-  --line-strong: #d6c7b0;
+  /* lines: hairlines between rows, the border of a control, an empty checkbox, a dashed "add" box */
+  --line: #e8e4e0;
+  --line-strong: #d2ccc6;
+  --line-check: #a19a93;
+  --line-add: #c98a6b;
 
-  /* the main action */
+  /* the main action, on both sides */
   --main: #c2410c;
-  --main-strong: #9a3412;
-  --main-soft: #fdebdc;
+  --main-strong: #962d05;
   --on-main: #ffffff;
 
-  /* confirmed, paid, approved */
-  --ok: #1f6b45;
-  --ok-strong: #17553a;
-  --ok-soft: #e3f2e9;
-  --on-ok: #ffffff;
-
-  /* waiting for you, changes */
-  --warn-text: #6b4a06;
-  --warn-soft: #fdf1d6;
+  /* chosen, or needs attention */
+  --pick: #fbddc9;
+  --on-pick: #7a2e0e;
+  --now: #b23a0a; /* text of something that waits for you, and the unread number */
 
   /* destructive */
-  --danger: #a3260f;
+  --danger: #a11b1b;
 
-  /* strong neutral (dark button, chosen pill) */
+  /* strong neutral: the toast, a finished step, "אתם כאן" */
   --strong: #1c1917;
-  --on-strong: #fbf6ee;
+  --on-strong: #ffffff;
 
-  /* the side the user is on; the producer's side overrides it below */
-  --role: var(--main);
-  --role-soft: var(--main-soft);
+  /* the date on a fair's picture */
+  --tab: #f2b33d;
+  --on-tab: #1c1917;
 
-  /* stall types on the map, in the order the producer listed them */
-  --tone-1: #f2b33d;
-  --on-tone-1: #1c1917;
-  --tone-2: #c2410c;
-  --on-tone-2: #ffffff;
-  --tone-3: #1f4d3a;
-  --on-tone-3: #ffffff;
-  --tone-4: #35618e;
-  --on-tone-4: #ffffff;
-  --tone-5: #8b6bb1;
-  --on-tone-5: #ffffff;
+  /* stall sizes on the map: the spot, the text on it, and the spot when it is free */
+  --tone-xs: #35618e;
+  --on-tone-xs: #ffffff;
+  --free-xs: #e4ecf4;
+  --tone-s: #f2b33d;
+  --on-tone-s: #1c1917;
+  --free-s: #fdf1d6;
+  --tone-m: #c2410c;
+  --on-tone-m: #ffffff;
+  --free-m: #fdebdc;
+  --tone-l: #1f4d3a;
+  --on-tone-l: #ffffff;
+  --free-l: #e3efe8;
+  --tone-xl: #5c3b73;
+  --on-tone-xl: #ffffff;
+  --free-xl: #eee7f3;
+  --map-ground: #f3f1ee;
+  --map-line: #e4e0db;
 
-  --radius-s: 0.625rem;
-  --radius-m: 0.875rem;
-  --radius-l: 1.25rem;
-  --radius-sheet: 1.75rem;
+  --radius-s: 0.3125rem; /* a spot on the map, a checkbox */
+  --radius-m: 0.5rem; /* buttons, fields, joined blocks, pictures */
+  --radius-l: 0.625rem; /* a fair's card, a message, a chosen row */
+  --radius-sheet: 1rem;
   --radius-round: 999px;
 
-  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.05);
+  --shadow-finder: 0 2px 10px rgb(60 20 0 / 0.14); /* only the search box that lies over the header */
+  --shadow-fab: 0 4px 14px rgb(70 25 0 / 0.32);
   --shadow-pop: 0 20px 60px rgb(28 25 23 / 0.28);
   --shadow-lift: 0 8px 24px rgb(28 25 23 / 0.14);
 
@@ -82,7 +112,21 @@
   --dur-sheet: 420ms;
 }
 
+/* the header block: orange on the stall's side, yellow on the producer's. Each screen keeps its own, also while the two slide past each other */
+:root,
+[data-role='stall'] {
+  --hero: #c2410c;
+  --hero-ground: #7d2205;
+  --on-hero: #ffffff;
+  --wordmark: url('/art/logo/name-on-orange.svg');
+  --hero-home: url('/art/headers/stall-home.webp');
+  --hero-banner: url('/art/headers/banner-orange.webp');
+}
 [data-role='producer'] {
-  --role: #1f4d3a;
-  --role-soft: #e3efe8;
+  --hero: #f2b33d;
+  --hero-ground: #ce8a17;
+  --on-hero: #1c1917;
+  --wordmark: url('/art/logo/name-on-yellow.svg');
+  --hero-home: url('/art/headers/producer-setup.webp');
+  --hero-banner: url('/art/headers/banner-yellow.webp');
 }

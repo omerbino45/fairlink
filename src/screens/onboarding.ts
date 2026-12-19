@@ -4,14 +4,15 @@ import { html } from '../lib/html';
 import type { Screen } from '../nav';
 import { refresh, reload } from '../nav';
 import { refreshInbox } from '../live';
-import { actions } from '../ui/kit';
+import { icon } from '../lib/icons';
+import { actions, WORDMARK } from '../ui/kit';
 import { openSheet } from '../ui/sheet';
 import { mountProducerForm, mountStallForm, producerForm, stallForm } from './profileForms';
 
 export const ROLE_OPTIONS = [
-  { id: 'stall', title: 'יש לי דוכן', short: 'דוכן', text: 'מוצאים ירידים ומגישים בקשה בלחיצה' },
-  { id: 'producer', title: 'אני מפיק/ה ירידים', short: 'מפיק', text: 'בונים עמוד ליריד ומקבלים בקשות מדוכנים' },
-  { id: 'both', title: 'גם וגם', short: 'גם וגם', text: 'עוברים בין התפקידים בלחיצה' },
+  { id: 'stall', title: 'יש לי דוכן', short: 'דוכן' },
+  { id: 'producer', title: 'אני מפיק/ה ירידים', short: 'מפיק' },
+  { id: 'both', title: 'גם וגם', short: 'גם וגם' },
 ] as const;
 
 async function leave() {
@@ -25,20 +26,20 @@ export async function chooseRole(): Promise<Screen> {
   return {
     title: 'מה מביא אותך לכאן?',
     body: html`
-      <div class="flex flex-col gap-4 pt-8">
-        <h1 class="title">מה מביא אותך לכאן?</h1>
-        ${ROLE_OPTIONS.map((o) => html`<button type="button" class="card card--pad" data-do="${o.id}"><span class="title-s block">${o.title}</span><span class="muted">${o.text}</span></button>`)}
-        <p class="hint">אפשר לשנות אחר כך בהגדרות.</p>
-        <button type="button" class="link self-start" data-do="leave">יציאה מהחשבון</button>
+      <header class="hero hero--login">${WORDMARK}</header>
+      <h1 class="title-l pt-6">מה מביא אותך לכאן?</h1>
+      <div class="rows pt-1">
+        ${ROLE_OPTIONS.map((o) => html`<button type="button" class="row" data-do="${o.id}"><img class="role-pic" src="/art/roles/${o.id}.webp" alt=""><span class="title-m flex-1">${o.title}</span>${icon('chevronLeft')}</button>`)}
+        <button type="button" class="link link--plain" data-do="leave">יציאה מהחשבון</button>
       </div>`,
     mount(root) {
       actions(root, {
         stall: () => choose(false, 'stall'),
         producer: () => choose(false, 'producer'),
         both() {
-          const sheet = openSheet('במה מתחילים?', html`<p class="muted">את הפרופיל השני ממלאים בפעם הראשונה שעוברים אליו.</p>
-            <button type="button" class="btn btn--main" data-do="stall">מהדוכן שלי</button>
-            <button type="button" class="btn btn--line" data-do="producer">מהירידים שאני מפיק/ה</button>`);
+          const sheet = openSheet('במה מתחילים?', html`
+            <button type="button" class="btn" data-do="stall">מהדוכן שלי</button>
+            <button type="button" class="btn" data-do="producer">מהירידים שאני מפיק/ה</button>`);
           const start = (first: Role) => choose(true, first).then(sheet.close);
           actions(sheet.el, { stall: () => start('stall'), producer: () => start('producer') });
         },
@@ -56,7 +57,7 @@ export async function firstProfile(): Promise<Screen> {
     title: stall ? 'הדוכן שלי' : 'ההפקה שלי',
     body: html`
       <div class="flex flex-col gap-5">
-        <div><h1 class="title">${stall ? 'כמה פרטים על הדוכן' : 'כמה פרטים על ההפקה'}</h1><p class="muted">רק מה שחייבים. את השאר אפשר להשלים אחר כך.</p></div>
+        <h1 class="title-l">${stall ? 'כמה פרטים על הדוכן' : 'כמה פרטים על ההפקה'}</h1>
         ${stall ? stallForm(false) : producerForm(false)}
         ${both && (stall ? session().producer : session().stall)
           ? html`<button type="button" class="link self-start" data-do="switch">חזרה לצד ה${stall ? 'מפיק' : 'דוכן'}</button>`
