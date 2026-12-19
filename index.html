@@ -6,6 +6,19 @@
       // Plain http has no place here: new fairs and photo uploads do not work without a secure address
       if (location.protocol === 'http:' && !/^(localhost|[\d.]+)$/.test(location.hostname)) location.replace('https:' + location.href.slice(5));
     </script>
+    <script>
+      // In the seconds of a deployment a file may arrive as a page instead of itself, and phones keep files for a year.
+      // It is asked for again without the kept copy, and then the page is loaded again. A few times at most.
+      const askAgain = (file) => {
+        const tries = Number(sessionStorage.getItem('fairlink-tries'));
+        if (tries > 4 || !file.startsWith(location.origin + '/assets/')) return;
+        sessionStorage.setItem('fairlink-tries', tries + 1);
+        setTimeout(() => fetch(file, { cache: 'reload' }).finally(() => location.reload()), tries * 1000);
+      };
+      addEventListener('error', (e) => askAgain(e.target.src || e.target.href || ''), true);
+      // Chrome says nothing about a style that was not one
+      addEventListener('load', () => document.querySelectorAll('link[rel=stylesheet]').forEach((link) => link.sheet?.cssRules.length || askAgain(link.href)));
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="FairLink מחבר בין בעלי דוכנים למפיקי ירידים בישראל" />
     <title>FairLink</title>
